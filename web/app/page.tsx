@@ -43,10 +43,8 @@ export default function Home() {
       <Story shots={shots} />
 
       <section data-nav="compare" className="section overflow-x-clip text-center">
-        <div className="shell">
-          <OneMore />
-          <p className="mx-auto mt-12 max-w-[56ch] text-balance">Other apps slide too. Ribbon does, from $17. <Link href="/compare" className="link">Compare all {apps.length} apps</Link>, with a source for every fact.</p>
-        </div>
+        <OneMore />
+        <p className="mx-auto mt-12 max-w-[min(56ch,100%-40px)] text-balance">Other apps slide too. Ribbon does, from $17. <Link href="/compare" className="link">Compare all {apps.length} apps</Link>, with a source for every fact.</p>
       </section>
 
       <section data-nav="install" className="section overflow-x-clip pt-4! text-center">

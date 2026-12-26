@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { calm } from "@/lib/pane";
 import { Inline } from "./inline";
 
-type Rider = "man" | "cat" | "hat" | "kid";
+export type Rider = "man" | "cat" | "hat" | "kid";
 type Paint = "red" | "blue" | "gold" | "green" | "cream";
 export interface Answer { q: string; a: string; paint: Paint; riders: (Rider | null)[] }
 
@@ -102,9 +102,9 @@ const Window = ({ rider }: { rider: Rider | null }) => (
     <span className="absolute inset-x-0 top-[46%] h-[3px] bg-[#fdf6e6] shadow-[0_1.5px_0_rgb(42_33_64/.35)]" /><span className="absolute inset-0 bg-[linear-gradient(115deg,transparent_38%,rgb(255_255_255/.3)_38%_50%,transparent_50%)]" />
   </span>
 );
-const RIDERS: Record<Rider, React.ReactNode> = {
-  man: <><path d="M-15 2C-15 -13 -9 -17 0 -17S15 -13 15 2z" /><path d="M-3 -20h6v6h-6z" /><circle cy="-25" r="8.6" /><path d="M-9 -26q-1 -10 9 -10t9.4 9q-5 -4 -9.4 -4t-9 5z" fill="#2c355f" /></>,
+export const RIDERS: Record<Rider, React.ReactNode> = {
+  man: <><path d="M-15 2C-15 -13 -9 -17 0 -17S15 -13 15 2z" /><path d="M-3 -20h6v6h-6z" /><circle cy="-25" r="8.6" /><path d="M-9 -26q-1 -10 9 -10t9.4 9q-5 -4 -9.4 -4t-9 5z" style={{ fill: "var(--hair, #2c355f)" }} /></>,
   hat: <><path d="M-15 2C-15 -12 -9 -16 0 -16S15 -12 15 2z" /><circle cy="-23" r="8.5" /><path d="M-13 -27h26v3h-26zM-8 -28q0 -10 8 -10t8 10z" fill="#e05a3e" /></>,
   kid: <><path d="M-10 2C-10 -7 -6 -10 0 -10S10 -7 10 2z" /><circle cy="-16" r="7.2" /><path d="M4 -22q7 -1 8 6l-4 -1z" /></>,
-  cat: <g fill="#2c355f"><path d="M-9 2C-10 -9 -8 -14 -6 -16L-7 -25L-2.5 -21.5H2.5L7 -25L6 -16C8 -14 10 -9 9 2z" /><path d="M8 0q9 -4 7 -14" fill="none" stroke="#2c355f" strokeWidth="3" strokeLinecap="round" /></g>,
+  cat: <g style={{ fill: "var(--hair, #2c355f)" }}><path d="M-9 2C-10 -9 -8 -14 -6 -16L-7 -25L-2.5 -21.5H2.5L7 -25L6 -16C8 -14 10 -9 9 2z" /><path d="M8 0q9 -4 7 -14" fill="none" style={{ fill: "none", stroke: "var(--hair, #2c355f)" }} strokeWidth="3" strokeLinecap="round" /></g>,
 };
