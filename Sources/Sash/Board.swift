@@ -63,12 +63,11 @@ final class BoardController: NSObject {
         p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true
         p.level = .popUpMenu; p.isReleasedWhenClosed = false; p.becomesKeyOnlyIfNeeded = true
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        let glass = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
-        glass.material = .popover; glass.state = .active; glass.blendingMode = .behindWindow
-        glass.wantsLayer = true; glass.layer?.cornerRadius = 18; glass.layer?.cornerCurve = .continuous; glass.layer?.masksToBounds = true
+        let base = NSView(frame: NSRect(origin: .zero, size: size))
+        base.wantsLayer = true; base.layer?.cornerRadius = 20; base.layer?.cornerCurve = .continuous; base.layer?.masksToBounds = true
         host.frame = NSRect(origin: .zero, size: size); host.autoresizingMask = [.width, .height]
-        glass.addSubview(host)
-        p.contentView = glass
+        base.addSubview(host)
+        p.contentView = base
         let anchor = window.convertToScreen(button.frame)
         let area = (window.screen ?? NSScreen.main)?.visibleFrame ?? .zero
         p.setFrame(NSRect(x: min(max(anchor.midX - size.width / 2, area.minX + 8), area.maxX - size.width - 8), y: anchor.minY - size.height - 6, width: size.width, height: size.height), display: true)
@@ -100,60 +99,96 @@ struct BoardView: View {
     private let widths: [(Double, String)] = [(1.0 / 3, "One third of the screen."), (0.5, "Half the screen."), (2.0 / 3, "Two thirds of the screen."), (1, "The full width.")]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(spacing: 0) {
             if !app.trusted { permission } else {
-                HStack(alignment: .top, spacing: 16) {
+                line
+                HStack(alignment: .top, spacing: 18) {
                     VStack(alignment: .leading, spacing: 8) {
                         header("Width")
                         ForEach(widths, id: \.0) { r, text in widthTile(r, text) }
                     }.frame(width: 132)
-                    Divider()
                     VStack(alignment: .leading, spacing: 8) {
                         header("Layouts")
-                        chips
                         LazyVGrid(columns: Array(repeating: GridItem(.fixed(88), spacing: 8), count: 4), spacing: 8) {
                             ForEach(GridShape.allCases, id: \.self) { gridTile($0) }
                             stripTile
                         }
                     }.frame(width: 376)
-                    Divider()
                     rail
                 }
-                .frame(height: 262)
+                .padding(EdgeInsets(top: 14, leading: 18, bottom: 12, trailing: 18))
+                Text(hint.isEmpty ? resting : hint).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                    .frame(maxWidth: .infinity).padding(.horizontal, 18).padding(.bottom, 12)
             }
-            Divider()
-            Text(hint.isEmpty ? status : hint).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
         }
-        .padding(16)
-        .background(Color(nsColor: Brand.boardWash))
+        .background(Color.page)
         .tint(.brandText)
         .fixedSize()
     }
 
-    private var status: String {
-        if !app.trusted { return "Sash needs one permission to move windows." }
-        if !snap.running { return "Sash is off. Your windows are where you left them." }
-        return snap.items.isEmpty ? "No windows on this Space yet." : "\(snap.items.count) window\(snap.items.count == 1 ? "" : "s") on this strip."
+    /// Your open windows, hanging in order.
+    private var line: some View {
+        ZStack(alignment: .topLeading) {
+            Scenery(mid: 0.42, front: 0.2, deep: 1.15)
+            HStack(spacing: 14) {
+                Heading(title.0, em: title.1, size: 25).foregroundStyle(.white)
+                Spacer()
+                Toggle("", isOn: Binding(get: { snap.running }, set: { engine.run($0 ? .start : .stop) }))
+                    .toggleStyle(Switch())
+                    .onHover { hint = $0 ? (snap.running ? "Turn Sash off and put your windows back." : "Turn Sash on.") : "" }
+                    .accessibilityLabel("Sash")
+            }.padding(.horizontal, 20).frame(height: 50)
+            Cable().frame(height: 4).offset(y: 60)
+            ScrollViewReader { reader in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) { ForEach(snap.items) { cabin($0).id($0.id) } }
+                        .padding(.horizontal, 20).frame(minWidth: 614, alignment: .center).frame(height: 116, alignment: .top)
+                }
+                .onAppear { if let f = snap.focused { reader.scrollTo(f, anchor: .center) } }
+            }.offset(y: 54)
+        }.frame(width: 614, height: 172).clipped()
+    }
+
+    private var resting: String {
+        if !snap.running { return "Your windows are where you left them." }
+        return snap.items.isEmpty ? "Open a window and it joins the line." : "Click a cabin to go to its window."
+    }
+
+    private var title: (String, String) {
+        let n = snap.items.count, words = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"]
+        if !snap.running { return ("Sash is", "off") }
+        if n == 0 { return ("No windows", "here") }
+        return ("\(n < words.count ? words[n] : String(n)) window\(n == 1 ? "" : "s")", n == 1 ? "open" : "in a row")
+    }
+
+    private func cabin(_ i: Snapshot.Item) -> some View {
+        let on = i.id == snap.focused
+        return Button { engine.pick(i.id) } label: {
+            VStack(spacing: -3) {
+                Hanger().frame(width: 34, height: 28)
+                Cabin(paint: Int(i.id)) { icon(i.id, 26) }.frame(width: 64, height: 68)
+                    .padding(3).overlay { if on { RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(Color.vermilion, lineWidth: 3).background(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(.white, lineWidth: 1).padding(-1)) } }
+            }
+        }
+        .buttonStyle(Swing()).onHover { hint = $0 ? i.title : "" }.accessibilityLabel(i.title).accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func header(_ t: String) -> some View {
-        Text(t).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+        Text(t).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
     }
 
     private var permission: some View {
-        HStack(alignment: .top, spacing: 14) {
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 48, height: 48).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Allow Sash to move windows").font(.system(size: 15, weight: .semibold))
-                    Text("Turn Sash on in Accessibility. It starts by itself as soon as you do.").foregroundStyle(.secondary)
-                }
-                HStack {
-                    Button("Open Accessibility Settings") { app.askForPermission(); close() }.buttonStyle(.borderedProminent).tint(.vermilionDeep)
-                    Button("Quit Sash") { NSApp.terminate(nil) }
-                }
-            }
-        }
+        ZStack(alignment: .top) {
+            Scenery(cable: 0.6, cabins: "bdf", scale: 0.36, mid: 0.34, front: 0.18, deep: 1.25)
+            VStack(spacing: 9) {
+                Heading("Allow Sash to", em: "move windows", size: 30)
+                Text("Turn Sash on in Accessibility. It starts by itself as soon as you do.").font(.system(size: 13.5))
+                HStack(spacing: 10) {
+                    Button("Open Accessibility Settings") { app.askForPermission(); close() }.buttonStyle(Pill(kind: .light, small: true))
+                    Button("Quit Sash") { NSApp.terminate(nil) }.buttonStyle(Pill(kind: .clear, small: true))
+                }.padding(.top, 7)
+            }.foregroundStyle(.white).padding(.top, 24)
+        }.frame(width: 480, height: 300)
     }
 
     // MARK: Tiles
@@ -176,23 +211,7 @@ struct BoardView: View {
                 }
             }
         }
-        .frame(height: 47).disabled(!snap.running || snap.items.isEmpty)
-    }
-
-    private var chips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(snap.items) { i in
-                    let on = i.id == snap.focused
-                    Button { engine.pick(i.id) } label: {
-                        icon(i.id, 22).padding(5)
-                            .background(RoundedRectangle(cornerRadius: 9).fill(.primary.opacity(on ? 0.12 : 0.05)))
-                            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Color.vermilion, lineWidth: on ? 2 : 0))
-                    }
-                    .buttonStyle(.plain).onHover { hint = $0 ? i.title : "" }.accessibilityLabel(i.title).accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
-        }.frame(height: 34)
+        .frame(height: 43).disabled(!snap.running || snap.items.isEmpty)
     }
 
     private func gridTile(_ g: GridShape) -> some View {
@@ -225,17 +244,29 @@ struct BoardView: View {
 
     private var rail: some View {
         VStack(spacing: 8) {
-            RailButton(symbol: "gearshape", label: "Settings") { hint = $0 } action: { close(); app.showSettings(.general) }
-            RailButton(symbol: "keyboard", label: "Shortcuts") { hint = $0 } action: { close(); app.showSettings(.shortcuts) }
-            RailButton(symbol: "power", label: "Quit Sash and put windows back") { hint = $0 } action: { NSApp.terminate(nil) }
-            Spacer()
-            RailButton(symbol: snap.floating ? "macwindow.badge.plus" : "macwindow.on.rectangle", label: snap.floating ? "Return this window to the strip" : "Float this window") { hint = $0 } action: { engine.run(.float) }
+            RailButton(.settings, "Settings") { hint = $0 } action: { close(); app.showSettings(.general) }
+            RailButton(.keys, "Shortcuts") { hint = $0 } action: { close(); app.showSettings(.shortcuts) }
+            RailButton(snap.floating ? .strip : .float, snap.floating ? "Return this window to the strip" : "Float this window") { hint = $0 } action: { engine.run(.float) }
                 .disabled(!snap.running)
-            RailButton(symbol: app.store.config.dim > 0 ? "moon.fill" : "moon", label: app.store.config.dim > 0 ? "Stop dimming other windows" : "Dim other windows") { hint = $0 } action: { app.store.set("look", "dim_others", .number(app.store.config.dim > 0 ? 0 : 0.3)) }
-            Toggle("", isOn: Binding(get: { snap.running }, set: { engine.run($0 ? .start : .stop) }))
-                .toggleStyle(.switch).labelsHidden().controlSize(.small)
-                .onHover { hint = $0 ? (snap.running ? "Turn Sash off and put windows back" : "Turn Sash on") : "" }
-                .accessibilityLabel("Sash")
+            RailButton(.moon, app.store.config.dim > 0 ? "Stop dimming other windows" : "Dim other windows", on: app.store.config.dim > 0) { hint = $0 } action: { app.store.set("look", "dim_others", .number(app.store.config.dim > 0 ? 0 : 0.3)) }
+            Spacer()
+            RailButton(.power, "Quit Sash and put windows back") { hint = $0 } action: { NSApp.terminate(nil) }
+        }
+    }
+}
+
+/// Cabins sway a little when you point at them, and more when you press.
+private struct Swing: ButtonStyle {
+    func makeBody(configuration c: Configuration) -> some View { Face(configuration: c) }
+    private struct Face: View {
+        var configuration: Configuration
+        @State private var over = false
+        @Environment(\.accessibilityReduceMotion) private var still
+        var body: some View {
+            configuration.label.contentShape(Rectangle())
+                .rotationEffect(.degrees(still ? 0 : configuration.isPressed ? 5 : over ? 2.4 : 0), anchor: UnitPoint(x: 0.5, y: 0.06))
+                .animation(.spring(response: 0.42, dampingFraction: 0.3), value: over).animation(.spring(response: 0.3, dampingFraction: 0.35), value: configuration.isPressed)
+                .onHover { over = $0 }
         }
     }
 }
@@ -256,8 +287,8 @@ private struct Tile<Content: View>: View {
                 if let chord { Text(chord.caps.joined()).font(.system(size: 10)).foregroundStyle(.secondary) }
             }
             .padding(5)
-            .background(RoundedRectangle(cornerRadius: 10).fill(selected ? Color.vermilion.opacity(0.14) : .primary.opacity(hovering ? 0.08 : 0.035)))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(selected ? Color.vermilion : .primary.opacity(hovering ? 0.18 : 0.07), lineWidth: selected ? 1.5 : 1))
+            .background(RoundedRectangle(cornerRadius: 11).fill(Color.tile).shadow(color: .black.opacity(hovering ? 0.16 : 0.07), radius: hovering ? 4 : 1.5, y: hovering ? 2 : 1))
+            .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(Color.vermilion, lineWidth: selected ? 2 : 0))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -267,17 +298,19 @@ private struct Tile<Content: View>: View {
 }
 
 private struct RailButton: View {
-    var symbol: String
-    var label: String
+    var glyph: Glyph.Name, label: String, on = false
     var onHint: (String) -> Void
     var action: () -> Void
     @State private var hovering = false
+    init(_ glyph: Glyph.Name, _ label: String, on: Bool = false, onHint: @escaping (String) -> Void, action: @escaping () -> Void) {
+        self.glyph = glyph; self.label = label; self.on = on; self.onHint = onHint; self.action = action
+    }
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 13)).frame(width: 30, height: 30)
-                .background(RoundedRectangle(cornerRadius: 9).fill(.primary.opacity(hovering ? 0.12 : 0.05)))
+            Glyph(glyph, size: 18).foregroundStyle(on ? Color.vermilion : .primary).frame(width: 34, height: 34)
+                .background(RoundedRectangle(cornerRadius: 11).fill(Color.tile).shadow(color: .black.opacity(hovering ? 0.16 : 0.07), radius: hovering ? 4 : 1.5, y: hovering ? 2 : 1))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).onHover { hovering = $0; onHint($0 ? label : "") }.accessibilityLabel(label)
+        .buttonStyle(.plain).onHover { hovering = $0; onHint($0 ? label : "") }.accessibilityLabel(label).accessibilityAddTraits(on ? .isSelected : [])
     }
 }

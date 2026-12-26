@@ -2,6 +2,15 @@
 
 What changed in each version of Sash. Version numbers follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- A new look that matches the website: a painted sky, cabins on a cable, icons drawn for Sash and Newsreader headings. Light mode is day, dark mode is dusk
+- The board shows your open windows as cabins. Click one to go to its window
+- Layout, Focus and Gestures settings have a small Mac that follows each change
+- A new first-run screen, which also shows three shortcuts once Sash is on
+- The mini-map shows the row as cabins
+- A drawn window for the disk image
+
 ## 1.0.0
 
 The first public release.

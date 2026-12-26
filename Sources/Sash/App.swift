@@ -18,6 +18,8 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
 
     @Published var trusted = AXIsProcessTrusted()
     @Published var pane = Pane.general
+    /// The window shows the first-run picture instead of the settings.
+    @Published var greeting = false
     @Published var stageManager = false
     @Published var rivals: [String] = []
     @Published var opensAtLogin = false
@@ -57,7 +59,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
             source.setEventHandler { NSApp.terminate(nil) }
             source.resume(); signals.append(source)
         }
-        if trusted { if store.config.startOnLaunch { engine.start() } } else { showSettings(.setup); waitForPermission() }
+        if trusted { if store.config.startOnLaunch { engine.start() } } else { greeting = true; showSettings(.general); waitForPermission() }
         // Last, so a command that arrived while starting finds everything in place.
         server.handle = { [weak self] in self?.answer($0) ?? "error: not ready\n" }
         #if DEBUG
@@ -70,7 +72,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         server.stop()
     }
 
-    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool { showSettings(pane); return false }
+    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool { if settings == nil { greeting = !trusted }; showSettings(pane); return false }
 
     func application(_: NSApplication, open urls: [URL]) {
         for u in urls { if let c = Command(url: u) { perform(c) } }
@@ -92,6 +94,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         case "board": board.toggle(); return ""
         case "settings":
             let name = words.dropFirst().joined(separator: " ").lowercased()
+            greeting = false
             showSettings(Pane.allCases.first { $0.rawValue.lowercased() == name } ?? pane)
             return ""
         default:
@@ -125,11 +128,12 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     private var sketch: NSWindow?
-    /// `draw board|PANE FILE [dark] [untrusted] [sample]`: renders a view in a window parked far off every display, which
-    /// never comes forward or takes focus.
+    /// `draw board|PANE FILE [dark] [untrusted] [greeting] [sample] [tall] [click=X,Y] [scroll=X,Y,DX]`: saves a picture of a view from a window that stays behind all others and
+    /// never takes focus.
     private func draw(_ w: [String]) -> String {
         guard w.count > 2 else { return "error\n" }
         let onBoard = w[1] == "board", was = trusted
+        greeting = w.contains("greeting")
         if w.contains("untrusted") { trusted = false }
         if w.contains("sample") { engine.pretend() }
         if !onBoard {
@@ -138,8 +142,8 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         }
         let view: NSView = onBoard ? NSHostingView(rootView: BoardView(app: self, engine: engine, close: {}).environment(\.controlActiveState, .key))
             : NSHostingView(rootView: SettingsView(app: self, store: store, engine: engine).environment(\.controlActiveState, .key))
-        let size = onBoard ? view.fittingSize : NSSize(width: 780, height: w.contains("tall") ? 2300 : 580)
-        let win = NSWindow(contentRect: NSRect(origin: NSPoint(x: -20000, y: -20000), size: size), styleMask: .borderless, backing: .buffered, defer: false)
+        let size = onBoard ? view.fittingSize : NSSize(width: 800, height: w.contains("tall") ? 2300 : 600)
+        let win = NSWindow(contentRect: NSRect(origin: NSPoint(x: 60, y: 60), size: size), styleMask: .borderless, backing: .buffered, defer: false)
         win.isReleasedWhenClosed = false
         win.appearance = NSAppearance(named: w.contains("dark") ? .darkAqua : .aqua)
         // The real window's material does not draw off screen, so put a plain colour behind.
@@ -150,12 +154,25 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         win.contentView = host
         win.orderBack(nil)
         sketch = win
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [self] in
-            if let r = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
-                host.cacheDisplay(in: host.bounds, to: r)
-                try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: w[2]))
+        /// Clicks and scrolls go straight to the window, so the real pointer stays where it is.
+        for a in w.dropFirst(3) where a.contains("=") {
+            let n = a.split(separator: "=")[1].split(separator: ",").compactMap { Double($0) }, at = NSPoint(x: n[0], y: size.height - n[1])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                if a.hasPrefix("click") {
+                    for t in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                        NSEvent.mouseEvent(with: t, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: win.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1).map(win.sendEvent)
+                    }
+                } else if let c = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: Int32(n[2]), wheel3: 0), let e = NSEvent(cgEvent: c) {
+                    host.hitTest(at)?.scrollWheel(with: e)
+                }
             }
-            win.orderOut(nil); sketch = nil; trusted = was
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [self] in
+            // Core Animation draws the scenery, so only the window server has the whole picture.
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture"); p.arguments = ["-x", "-o", "-l\(win.windowNumber)", w[2]]
+            p.terminationHandler = { _ in DispatchQueue.main.async { win.orderOut(nil); self.sketch = nil; self.trusted = was; self.greeting = false } }
+            try? p.run()
         }
         return ""
     }
@@ -224,13 +241,16 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
 
     // MARK: Settings window
 
+    func closeSettings() { settings?.close() }
+
     func showSettings(_ p: Pane) {
         pane = p
         refreshChecks()
         if settings == nil {
             let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(app: self, store: store, engine: engine)))
-            w.title = "Sash"; w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
-            w.setContentSize(NSSize(width: 780, height: 580)); w.center()
+            w.title = "Sash"; w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true
+            w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+            w.setContentSize(NSSize(width: 800, height: 600)); w.center()
             w.isReleasedWhenClosed = false; w.delegate = self
             settings = w
         }
@@ -245,6 +265,6 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
 extension AppController: NSWindowDelegate {
     /// Settings is rarely open, so give its memory back.
     func windowWillClose(_: Notification) {
-        DispatchQueue.main.async { self.settings?.contentViewController = nil; self.settings = nil }
+        DispatchQueue.main.async { self.settings?.contentViewController = nil; self.settings = nil; self.greeting = false }
     }
 }

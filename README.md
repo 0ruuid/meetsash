@@ -162,4 +162,4 @@ Sash was inspired by scrolling window managers such as [niri](https://github.com
 
 ## Licence
 
-[MIT](LICENSE). Use it, change it, share it.
+[MIT](LICENSE). Use it, change it, share it. The heading font, Newsreader, has its own [open licence](brand/fonts/OFL.txt).

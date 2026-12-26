@@ -28,6 +28,9 @@ Each display and Space has one strip: a row of columns, wider than the screen. A
 | `Sash/Overlays.swift` | Focus border, dimming, mini-map and tab bars |
 | `Sash/Board.swift` | The menu-bar board |
 | `Sash/SettingsView.swift` | The Settings window |
+| `Sash/Brand.swift` | Colours, headings, icons and buttons |
+| `Sash/Scenery.swift` | The painted sky, the cabins and the preview in Settings |
+| `Sash/GlyphData.swift` | Icon shapes, made by `scripts/glyphs.py` from the website's |
 | `Sash/ConfigStore.swift` | Reads, writes and watches the settings file |
 | `Sash/ControlServer.swift` | Answers `sashctl` |
 

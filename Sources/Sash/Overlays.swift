@@ -120,33 +120,48 @@ final class MiniMap {
     func hideNow() { hideTimer?.invalidate(); panel.orderOut(nil) }
 }
 
+/// The row as cabins on a cable, with the one you are using lit.
 private final class MiniMapView: NSView {
     var columns: [[ColumnIcon]] = []
     var focused: WindowID?
-    private let icon = 20.0, pad = 7.0
+    private let icon = 20.0, side = 14.0, gap = 7.0, foot = 11.0, body = 32.0, rope = 13.0
+    private static let sky = NSGradient(colors: [NSColor(hex: "#191745")!, NSColor(hex: "#3A2C70")!, NSColor(hex: "#7A4A8A")!], atLocations: [0, 0.5, 1], colorSpace: .sRGB)!
 
-    private func width(_ c: [ColumnIcon]) -> Double { Double(min(c.count, 4)) * (icon + 2) - 2 + 10 }
+    private func width(_ c: [ColumnIcon]) -> Double { Double(min(c.count, 4)) * (icon + 2) - 2 + 14 }
     override var fittingSize: NSSize {
-        NSSize(width: columns.reduce(pad * 2 - 3) { $0 + width($1) + 3 }, height: icon + 10 + pad * 2)
+        NSSize(width: columns.reduce(side * 2 - gap) { $0 + width($1) + gap }, height: foot + body + 11 + rope)
     }
 
     override func draw(_ dirty: NSRect) {
-        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 14, yRadius: 14)
-        Brand.surface.withAlphaComponent(0.92).setFill(); shape.fill()
-        NSColor(white: 1, alpha: 0.14).setStroke(); shape.stroke()
-        var x = pad
+        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 17, yRadius: 17)
+        NSGraphicsContext.saveGraphicsState()
+        shape.addClip(); Self.sky.draw(in: bounds, angle: -90)
+        let y = bounds.height - rope
+        func stroke(_ p: NSBezierPath, _ c: NSColor, _ w: Double) { p.lineWidth = w; p.lineCapStyle = .round; c.setStroke(); p.stroke() }
+        let cable = NSBezierPath(); cable.move(to: NSPoint(x: 0, y: y)); cable.line(to: NSPoint(x: bounds.width, y: y))
+        stroke(cable, Brand.line, 3); stroke(cable, NSColor(hex: "#8A92C0")!, 1)
+        var x = side
         for c in columns {
-            let w = width(c), r = NSRect(x: x, y: pad, width: w, height: icon + 10)
-            let on = c.contains { $0.id == focused }
-            (on ? Brand.vermilion : NSColor(white: 1, alpha: 0.1)).setFill()
-            NSBezierPath(roundedRect: r, xRadius: 8, yRadius: 8).fill()
+            let w = width(c), r = NSRect(x: x, y: foot, width: w, height: body), on = c.contains { $0.id == focused }
+            let arm = NSBezierPath()
+            arm.move(to: NSPoint(x: r.midX, y: y)); arm.line(to: NSPoint(x: r.midX, y: r.maxY))
+            stroke(arm, Brand.line, 4); stroke(arm, NSColor(hex: "#B9C2E4")!, 1.4)
+            for dx in [-3.2, 3.2] {
+                let wheel = NSBezierPath(ovalIn: NSRect(x: r.midX + dx - 2.8, y: y - 0.8, width: 5.6, height: 5.6))
+                NSColor(hex: "#9AA0C8")!.setFill(); wheel.fill(); stroke(wheel, Brand.line, 1.2)
+            }
+            (on ? Brand.vermilion : NSColor(hex: "#5A4C8C")!).setFill()
+            let cabin = NSBezierPath(roundedRect: r, xRadius: 9, yRadius: 9)
+            cabin.fill(); stroke(cabin, on ? .white : Brand.line, 1.6)
             for (i, a) in c.prefix(4).enumerated() {
                 let faded = on && c.count > 1 && a.id != focused
-                a.icon.draw(in: NSRect(x: x + 5 + Double(i) * (icon + 2), y: pad + 5, width: icon, height: icon),
+                a.icon.draw(in: NSRect(x: x + 7 + Double(i) * (icon + 2), y: r.midY - icon / 2, width: icon, height: icon),
                             from: .zero, operation: .sourceOver, fraction: faded ? 0.55 : 1)
             }
-            x += w + 3
+            x += w + gap
         }
+        NSGraphicsContext.restoreGraphicsState()
+        NSColor(white: 1, alpha: 0.2).setStroke(); shape.lineWidth = 1; shape.stroke()
     }
 }
 
@@ -183,7 +198,7 @@ private final class TabBarView: NSView {
         let p = NSMutableParagraphStyle(); p.lineBreakMode = .byTruncatingTail
         for (i, t) in tabs.enumerated() {
             let r = frame(i), on = t.id == active
-            (on ? Brand.vermilionDeep : Brand.surface).setFill()
+            (on ? Brand.vermilionDeep : NSColor(hex: "#2A2461")!).setFill()
             NSBezierPath(roundedRect: r, xRadius: 8, yRadius: 8).fill()
             t.icon.draw(in: NSRect(x: r.minX + 7, y: r.midY - 8, width: 16, height: 16))
             (t.title as NSString).draw(in: NSRect(x: r.minX + 28, y: r.midY - 8, width: max(0, r.width - 36), height: 16), withAttributes: [

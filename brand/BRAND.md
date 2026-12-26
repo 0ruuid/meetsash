@@ -51,7 +51,21 @@ The Mac app icon is drawn by `scripts/icon.swift`. If you change it, change `ico
 
 ## Type and shape
 
-Use the system font: SF Pro on Mac. On the website, Newsreader for large headings and Geist for everything else. Bold for headings, regular for text. Surfaces are flat, with one light shadow at most. No purple gradients, no glass effects.
+Newsreader for large headings, with at most one word in italics. For everything else, Geist on the website and the system font on Mac. Surfaces are flat, with one light shadow at most. No glass effects.
+
+`fonts/` has the two styles of Newsreader that the Mac app uses, cut down to plain Latin letters. The licence is in `fonts/OFL.txt`.
+
+## The painted world
+
+Windows are cabins on one cable, high above the clouds. It says what Sash does: every window keeps its size, and the row slides. The website and the Mac app share it.
+
+- **Day and dusk:** light mode is day, dark mode is dusk. Never mix them in one picture.
+- **Outline:** `#2A2140` around everything painted, about 2 px at normal size.
+- **Lit cabin:** the window in use has a Vermilion ring. Nothing else does.
+- **Movement:** slow, sideways, along the cable. It stops when Reduce Motion is on.
+- **Icons:** drawn for Sash, thin lines with one part lit. They live in `web/components/glyph.tsx`, and `Sources/Sash/GlyphData.swift` has the same shapes for the app.
+
+`scene/` paints the pictures. `app/` has the copies that go into the Mac app.
 
 ## Voice
 

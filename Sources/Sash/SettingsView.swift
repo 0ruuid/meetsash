@@ -6,16 +6,29 @@ import SwiftUI
 enum Pane: String, CaseIterable, Identifiable {
     case general = "General", layout = "Layout", focus = "Focus", gestures = "Gestures", shortcuts = "Shortcuts", apps = "Apps", setup = "Mac setup", about = "About"
     var id: String { rawValue }
-    var symbol: String {
+    var glyph: Glyph.Name {
         switch self {
-        case .general: "gearshape"
-        case .layout: "rectangle.split.3x1"
-        case .focus: "scope"
-        case .gestures: "hand.draw"
-        case .shortcuts: "keyboard"
-        case .apps: "square.grid.2x2"
-        case .setup: "checklist"
-        case .about: "info.circle"
+        case .general: .settings
+        case .layout: .widths
+        case .focus: .strip
+        case .gestures: .hand
+        case .shortcuts: .keys
+        case .apps: .layouts
+        case .setup: .safe
+        case .about: .book
+        }
+    }
+    /// One line under the heading.
+    var says: String {
+        switch self {
+        case .general: "When Sash runs, and where it keeps your settings."
+        case .layout: "How much room your windows get."
+        case .focus: "What happens to the window you are using."
+        case .gestures: "Slide the row with your fingers."
+        case .shortcuts: "They work in every app while Sash is on."
+        case .apps: "Choose which apps join the row."
+        case .setup: "What macOS needs before Sash can work well."
+        case .about: ""
         }
     }
 }
@@ -27,26 +40,48 @@ struct SettingsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        NavigationSplitView {
-            List(Pane.allCases, selection: Binding(get: { app.pane }, set: { if let p = $0 { app.pane = p } })) { p in
-                Label(p.rawValue, systemImage: p.symbol).listItemTint(.vermilion).tag(p)
-            }.navigationSplitViewColumnWidth(176)
-        } detail: {
-            Group {
-                switch app.pane {
-                case .general: general
-                case .layout: layout
-                case .focus: focus
-                case .gestures: gestures
-                case .shortcuts: ShortcutsPane(app: app, store: store)
-                case .apps: AppsPane(store: store, engine: engine)
-                case .setup: SetupPane(app: app)
-                case .about: AboutPane()
-                }
-            }.formStyle(.grouped).navigationTitle(app.pane.rawValue)
+        Group {
+            if app.greeting { Welcome(app: app, store: store) } else {
+                HStack(spacing: 0) { Sidebar(app: app); detail }
+            }
         }
-        .frame(minWidth: 700, minHeight: 500)
+        .frame(minWidth: 720, minHeight: 520)
+        .background(Color.page)
         .tint(.brandText)
+        .ignoresSafeArea()
+    }
+
+    @ViewBuilder private var detail: some View {
+        if app.pane == .about { AboutPane() } else {
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Heading(app.pane.rawValue)
+                    Text(app.pane.says).foregroundStyle(.secondary)
+                }.padding(EdgeInsets(top: 30, leading: 30, bottom: 6, trailing: 30))
+                preview.clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous)).padding(EdgeInsets(top: 8, leading: 20, bottom: 0, trailing: 20))
+                Group {
+                    switch app.pane {
+                    case .layout: layout
+                    case .focus: focus
+                    case .gestures: gestures
+                    case .shortcuts: ShortcutsPane(app: app, store: store)
+                    case .apps: AppsPane(store: store, engine: engine)
+                    case .setup: SetupPane(app: app)
+                    default: general
+                    }
+                }.formStyle(.grouped).scrollContentBackground(.hidden).listRowBackground(Color.tile)
+            }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    /// Stays in view while you change the settings under it.
+    @ViewBuilder private var preview: some View {
+        switch app.pane {
+        case .layout: RowPreview(config: c, hint: .click)
+        case .focus: RowPreview(config: c, hint: .click, showsFocus: true)
+        case .gestures: RowPreview(config: c, hint: .scroll)
+        default: EmptyView()
+        }
     }
 
     private func bool(_ v: Bool, _ section: String, _ key: String) -> Binding<Bool> { Binding(get: { v }, set: { store.set(section, key, .bool($0)) }) }
@@ -63,6 +98,9 @@ struct SettingsView: View {
         }
     }
 
+    /// A label and a button, level with each other.
+    private func line<B: View>(_ title: String, @ViewBuilder _ button: () -> B) -> some View { HStack { Text(title); Spacer(); button() } }
+
     private var general: some View {
         Form {
             Section {
@@ -73,13 +111,13 @@ struct SettingsView: View {
                 if let e = app.loginError { Text(e).foregroundStyle(.red) }
             }
             Section {
-                LabeledContent("Settings file") {
-                    Button("Open sash.toml") { NSWorkspace.shared.open([store.url], withApplicationAt: URL(fileURLWithPath: "/System/Applications/TextEdit.app"), configuration: .init()) }
+                line("Settings file") {
+                    Button("Open sash.toml") { NSWorkspace.shared.open([store.url], withApplicationAt: URL(fileURLWithPath: "/System/Applications/TextEdit.app"), configuration: .init()) }.buttonStyle(Pill(kind: .quiet, small: true))
                 }
                 if !store.badLines.isEmpty {
-                    Label("Could not read line \(store.badLines.map(String.init).joined(separator: ", ")). Those settings use their defaults.", systemImage: "exclamationmark.triangle").foregroundStyle(Color.brandWarning)
+                    Warning("Could not read line \(store.badLines.map(String.init).joined(separator: ", ")). Those settings use their defaults.")
                 }
-                LabeledContent("Terminal command") { Button("Install sashctl") { app.installCLI() } }
+                line("Terminal command") { Button("Install sashctl") { app.installCLI() }.buttonStyle(Pill(kind: .quiet, small: true)) }
                 if let m = app.cliMessage { Text(m).foregroundStyle(.secondary).textSelection(.enabled) }
             } footer: { Text("Edits to the file apply as soon as you save it.") }
         }
@@ -137,7 +175,7 @@ struct SettingsView: View {
                 }
                 if let conflict = Gestures.conflict(fingers: c.swipeFingers) {
                     HStack {
-                        Label("macOS uses \(c.swipeFingers) fingers for “\(conflict)”. Change it so both do not move at once.", systemImage: "exclamationmark.triangle").foregroundStyle(Color.brandWarning)
+                        Warning("macOS uses \(c.swipeFingers) fingers for “\(conflict)”. Change it so both do not move at once.")
                         Spacer()
                         Button("Open") { app.open(conflict.hasPrefix("Three") ? "com.apple.Accessibility-Settings.extension" : "com.apple.Trackpad-Settings.extension") }
                     }
@@ -148,6 +186,105 @@ struct SettingsView: View {
                 slider("Speed", c.scrollSpeed, "input", "scroll_speed", 0.2...4, step: 0.1) { String(format: "%.1f×", $0) }
             }
         }
+    }
+}
+
+/// Something to look at, with the icon in front.
+private struct Warning: View {
+    var text: String
+    init(_ text: String) { self.text = text }
+    var body: some View { HStack(alignment: .top, spacing: 8) { Glyph(.notice, size: 17, lit: .brandWarning); Text(text).fixedSize(horizontal: false, vertical: true) }.foregroundStyle(Color.brandWarning) }
+}
+
+// MARK: Sidebar
+
+private struct Sidebar: View {
+    @ObservedObject var app: AppController
+    @State private var over: Pane?
+    @Namespace private var place
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Scenery(cable: 0.735, cabins: "ac", scale: 0.4, speed: 11, mid: 0.2, front: 0.105, deep: 1.32)
+            VStack(alignment: .leading, spacing: 2) {
+                Logo().frame(height: 26).foregroundStyle(.white).padding(EdgeInsets(top: 46, leading: 10, bottom: 14, trailing: 0))
+                ForEach(Pane.allCases, content: row)
+            }.padding(.horizontal, 10)
+            .focusable().focusEffectDisabled()
+            .onMoveCommand { d in
+                let all = Pane.allCases, i = all.firstIndex(of: app.pane)! + (d == .down ? 1 : d == .up ? -1 : 0)
+                if all.indices.contains(i) { go(all[i]) }
+            }
+        }.frame(width: 196)
+    }
+
+    private func go(_ p: Pane) { withAnimation(still ? nil : .spring(response: 0.3, dampingFraction: 0.82)) { app.pane = p } }
+
+    private func row(_ p: Pane) -> some View {
+        let on = app.pane == p
+        return Button { go(p) } label: {
+            HStack(spacing: 10) {
+                Glyph(p.glyph, size: 18, lit: on ? .vermilion : .white)
+                Text(p.rawValue).font(.system(size: 13.5, weight: .medium))
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(on ? Color.ink : .white).padding(.horizontal, 11).frame(height: 33)
+            .background {
+                if on { RoundedRectangle(cornerRadius: 11, style: .continuous).fill(.white).shadow(color: .black.opacity(0.18), radius: 5, y: 2).matchedGeometryEffect(id: "on", in: place) }
+                else if over == p { RoundedRectangle(cornerRadius: 11, style: .continuous).fill(.white.opacity(0.14)) }
+            }.contentShape(Rectangle())
+        }.buttonStyle(.plain).onHover { over = $0 ? p : over == p ? nil : over }.accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+// MARK: First run
+
+/// The whole window until Sash has its permission, and once more to say that it works.
+private struct Welcome: View {
+    @ObservedObject var app: AppController
+    @ObservedObject var store: ConfigStore
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Scenery(cable: 0.575, cabins: "ebcfad", scale: 0.62, speed: app.trusted ? 44 : 18, towers: true, mid: 0.27, front: 0.15, deep: 1.18)
+            VStack(spacing: 12) {
+                if app.trusted { ready } else { ask }
+            }.foregroundStyle(.white).multilineTextAlignment(.center).padding(.top, 62).padding(.horizontal, 40).transition(.opacity)
+            VStack {
+                Spacer()
+                if !app.trusted {
+                    Text("Already on, but nothing happens? Remove Sash from the list with the minus button, then add it again.")
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(.white)
+                        .padding(.horizontal, 14).padding(.vertical, 7).background(Capsule().fill(.black.opacity(0.5))).padding(.bottom, 18)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var ask: some View {
+        Heading("Your Mac windows,", em: "side by side", size: 44)
+        Text("Sash needs one permission to move them. macOS calls it Accessibility.\nFind Sash in the list and turn it on. Sash starts by itself.").font(.system(size: 15)).lineSpacing(3)
+        HStack(spacing: 10) {
+            Button("Open Accessibility Settings") { app.askForPermission() }.buttonStyle(Pill(kind: .light)).keyboardShortcut(.defaultAction)
+            Button("Look around first") { app.greeting = false; app.pane = .general }.buttonStyle(Pill(kind: .clear))
+        }.padding(.top, 8)
+    }
+
+    @ViewBuilder private var ready: some View {
+        Heading("Sash is", em: "on", size: 50)
+        HStack(spacing: 26) {
+            ForEach([("focus-right", "Next window"), ("cycle-width", "Change width"), ("layout-4", "See four at once")], id: \.0) { id, says in
+                if let a = ShortcutAction.all.first(where: { $0.id == id }), let c = store.config.chord(for: a) {
+                    VStack(spacing: 7) { KeyCaps(chord: c); Text(says).font(.system(size: 13.5, weight: .medium)) }
+                }
+            }
+        }.padding(.top, 6)
+        Text("Everything else is under the Sash icon in the menu bar.").font(.system(size: 14))
+        HStack(spacing: 10) {
+            Button("Done") { app.closeSettings() }.buttonStyle(Pill(kind: .light)).keyboardShortcut(.defaultAction)
+            Button("All shortcuts") { app.greeting = false; app.pane = .shortcuts }.buttonStyle(Pill(kind: .clear))
+        }.padding(.top, 8)
     }
 }
 
@@ -174,13 +311,13 @@ private struct ShortcutsPane: View {
         Form {
             Section {
                 HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+                    Glyph(.search, size: 17).foregroundStyle(.secondary)
                     TextField("Find a shortcut", text: $search, prompt: Text("Find a shortcut")).labelsHidden().textFieldStyle(.plain)
                     if !search.isEmpty {
-                        Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(.plain).accessibilityLabel("Clear search")
+                        Button { search = "" } label: { Glyph(.close, size: 12).foregroundStyle(.secondary) }.buttonStyle(.plain).accessibilityLabel("Clear search")
                     }
                 }
-            } footer: { if search.isEmpty { Text("Click a shortcut to change it. They work in every app while Sash is on.") } }
+            } footer: { if search.isEmpty { Text("Click a shortcut to change it.") } }
             ForEach(found, id: \.title) { g in
                 Section(g.title) { ForEach(g.actions) { row($0, conflicts.contains($0.id)) } }
             }
@@ -324,9 +461,8 @@ private struct SetupPane: View {
     @ObservedObject var app: AppController
     var body: some View {
         Form {
-            if !app.trusted { Section { welcome } }
             Section {
-                check(app.trusted, "Accessibility", app.trusted ? "Sash can move windows." : "Sash cannot move windows yet.", nil) {}
+                check(app.trusted, "Accessibility", app.trusted ? "Sash can move windows." : "Sash cannot move windows yet.", "Turn on") { app.greeting = true }
                 check(!app.stageManager, "Stage Manager", app.stageManager ? "It moves windows too. Turn it off while using Sash." : "Off.", "Open Settings") { app.open("com.apple.Desktop-Settings.extension") }
                 check(NSScreen.screensHaveSeparateSpaces, "Separate Spaces for each display", NSScreen.screensHaveSeparateSpaces ? "On, so each display keeps its own strip." : "Turn on “Displays have separate Spaces” under Mission Control so each display keeps its own strip.", "Open Settings") { app.open("com.apple.Desktop-Settings.extension") }
                 check(app.rivals.isEmpty, "Other window managers", app.rivals.isEmpty ? "None running." : "Quit \(app.rivals.joined(separator: ", ")). Two managers fight over the same windows.", nil) {}
@@ -334,48 +470,32 @@ private struct SetupPane: View {
         }.onAppear { app.refreshChecks() }
     }
 
-    private var welcome: some View {
-        HStack(alignment: .top, spacing: 16) {
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 56, height: 56).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Allow Sash to move windows").font(.title3.weight(.semibold))
-                    Text("macOS calls this Accessibility. Find Sash in the list and turn it on. Sash starts by itself as soon as you do.").foregroundStyle(.secondary)
-                }.fixedSize(horizontal: false, vertical: true)
-                Button("Open Accessibility Settings") { app.askForPermission() }.buttonStyle(.borderedProminent).tint(.vermilionDeep).controlSize(.large)
-                Text("Already on, but nothing happens? Select Sash, remove it with the minus button, then add it again. macOS asks for this after some updates.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-        }.padding(.vertical, 6)
-    }
-
     private func check(_ ok: Bool, _ title: String, _ detail: String, _ button: String?, _ action: @escaping () -> Void) -> some View {
         HStack(spacing: 10) {
             HStack(spacing: 10) {
-                Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").font(.system(size: 16))
-                    .foregroundStyle(ok ? Color.green : Color.brandWarning).frame(width: 20).accessibilityLabel(ok ? "OK" : "Needs attention")
+                Glyph(ok ? .safe : .notice, size: 24, lit: ok ? .vermilion : .brandWarning).accessibilityLabel(ok ? "OK" : "Needs attention")
                 VStack(alignment: .leading, spacing: 2) { Text(title); Text(detail).font(.callout).foregroundStyle(.secondary) }
             }.accessibilityElement(children: .combine)
             Spacer()
-            if !ok, let button { Button(button, action: action).accessibilityLabel("Open settings for \(title)") }
+            if !ok, let button { Button(button, action: action).buttonStyle(Pill(kind: .quiet, small: true)).accessibilityLabel("Open settings for \(title)") }
         }
     }
 }
 
 private struct AboutPane: View {
     var body: some View {
-        VStack(spacing: 20) {
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 112, height: 112).accessibilityHidden(true)
-            VStack(spacing: 4) {
-                Text("Sash").font(.system(size: 28, weight: .semibold))
-                Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev")").foregroundStyle(.secondary)
-            }
-            Text("Free and open source under the MIT license. No account, no license key, no tracking, and no network connections.")
-                .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 340)
-            HStack(spacing: 10) {
-                Button("View on GitHub") { NSWorkspace.shared.open(Brand.repository) }.buttonStyle(.borderedProminent).tint(.vermilionDeep)
-                Button("Report a problem") { NSWorkspace.shared.open(Brand.repository.appendingPathComponent("issues")) }
-            }.controlSize(.large)
-        }.padding(32).frame(maxWidth: .infinity, maxHeight: .infinity)
+        ZStack(alignment: .top) {
+            Scenery(cable: 0.66, cabins: "dbfa", scale: 0.5, towers: true, mid: 0.22, front: 0.12, deep: 1.3)
+            VStack(spacing: 10) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 92, height: 92).accessibilityHidden(true)
+                Heading("Free, for", em: "everyone", size: 44)
+                Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"), open source under the MIT license.\nNo account, no tracking, and no network connections.")
+                    .font(.system(size: 14)).lineSpacing(3).multilineTextAlignment(.center)
+                HStack(spacing: 10) {
+                    Button { NSWorkspace.shared.open(Brand.repository) } label: { HStack(spacing: 8) { Glyph(.github, size: 17); Text("View on GitHub") } }.buttonStyle(Pill(kind: .light))
+                    Button("Report a problem") { NSWorkspace.shared.open(Brand.repository.appendingPathComponent("issues")) }.buttonStyle(Pill(kind: .clear))
+                }.padding(.top, 8)
+            }.foregroundStyle(.white).padding(.top, 44)
+        }
     }
 }

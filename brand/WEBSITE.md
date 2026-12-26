@@ -17,6 +17,7 @@ pnpm check && pnpm build   # what GitHub runs
 - **The picture is the control:** no panel of buttons under a demo. Point at the cable to hang a cabin, use a cabin's own lights to close it or open one beside it, drag or throw the line. The code is in `web/lib/ropeway.ts`, the art in `brand/scene/`.
 - **It opens from the clouds:** sky and headline first, then clouds, towers, cable and cabins, in about two seconds and only once the pictures are loaded. The footer does the same when you reach it. The footer is that one picture: logo and links stand in its sky, nothing sits below it, and the menu bar steps aside.
 - **Sections show themselves:** *How it works* plays as you scroll, and its windows can be dragged at any time. The other sections run while they are in view and follow the pointer. Nothing waits for a click.
+- **The comparison is the same cabins on three lines:** tiling squeezes them and whoever sits inside, snapping lets them fall in a heap, and Sash slides the row (`web/components/one-more.tsx`).
 - **Going down to the footer:** every page ends in three painted banks of cloud, from daylight into dusk, with one cabin riding through them as you scroll (`web/components/descent.tsx`). No section changes to a dark one with a straight edge.
 - **Icons:** our own set in `web/components/glyph.tsx`, on a 24 point grid with one part in vermilion. Do not mix in another icon set.
 - **Pictures:** apart from the cabins, real captures of Sash and real windows. The pictures inside the captured Safari and Preview windows are ours.
