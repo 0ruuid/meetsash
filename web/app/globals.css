@@ -82,6 +82,9 @@
 [data-in] .rise { translate: none; opacity: 1; }
 [data-in] .strung { clip-path: inset(0); }
 
+@keyframes twinkle { 50% { opacity: 0.1; } }
+.twinkle { animation: twinkle 5s ease-in-out infinite; }
+
 /* A window: nested boxes that only ever move, so a changing size never touches layout. See lib/pane.ts. */
 .pane { position: absolute; left: 0; top: 0; will-change: transform; }
 .pane > *, .pane .clip { position: absolute; inset: 0; border-radius: var(--corner, 10px); }

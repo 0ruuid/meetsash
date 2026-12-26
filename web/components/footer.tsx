@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { DOWNLOAD, ISSUES, RELEASES, REPO } from "@/lib/site";
 import { Glyph, type GlyphName } from "./glyph";
+import { Stars } from "./descent";
 import { Logo } from "./logo";
 import { Ropeway } from "./ropeway";
 import { Wordmark } from "./wordmark";
@@ -17,6 +18,7 @@ export function Footer() {
   return (
     <footer className="relative isolate h-svh max-h-[1000px] min-h-[640px] overflow-hidden bg-night text-white max-md:h-auto max-md:max-h-none max-md:pb-[372px]">
       <Ropeway scene="dusk">
+        <Stars className="absolute top-0 left-[28%] h-[30%] w-[36%]! max-md:hidden" seed={11} count={16} />
         <Wordmark className="rise absolute inset-x-0 bottom-[40%] mx-auto w-[min(56vw,clamp(340px,155svh-720px,800px))] max-md:bottom-[250px] max-md:w-[68vw]" />
       </Ropeway>
       {/* The sky behind the text stays clickable, so the line can still be dragged from there. */}

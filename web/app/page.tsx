@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { type Answer, Answers } from "@/components/answers";
 import { Download, Source } from "@/components/button";
-import { Glyph, type GlyphName } from "@/components/glyph";
-import { Inline } from "@/components/inline";
+import { Glyph } from "@/components/glyph";
 import { Install } from "@/components/install";
 import { OneMore } from "@/components/one-more";
 import { Ropeway } from "@/components/ropeway";
@@ -16,13 +16,13 @@ import { ISSUES, SITE } from "@/lib/site";
 export const metadata: Metadata = { alternates: { canonical: `${SITE}/` } };
 
 const WINDOWS = ["safari", "textedit", "terminal", "preview"] as const;
-const ANSWERS: { glyph: GlyphName; q: string; a: string }[] = [
-  { glyph: "zero", q: "Is it really free?", a: "Yes. No paid version, no trial, no account. The source is public under the MIT licence." },
-  { glyph: "private", q: "Does it collect anything?", a: "No. It makes no network connections. Window positions are saved on your Mac only." },
-  { glyph: "back", q: "What if I quit?", a: "Your windows go back to where Sash first found them. Your apps stay open." },
-  { glyph: "notice", q: "Why does macOS warn me?", a: "Apple only notarises apps from paid developer accounts, and Sash does not have one. You allow each version once, or build it yourself." },
-  { glyph: "safe", q: "Is my Mac still protected?", a: "Yes. System Integrity Protection stays on. Sash asks for one permission, Accessibility." },
-  { glyph: "chip", q: "Intel and second displays?", a: `Built for both, but not tested on real hardware yet. If you have one, [tell us how it goes](${ISSUES}).` },
+const ANSWERS: Answer[] = [
+  { q: "Is it really free?", paint: "red", riders: ["cat", null, "man", null], a: "Yes. No paid version, no trial, no account. The source is public under the MIT licence." },
+  { q: "Does it collect anything?", paint: "cream", riders: [null, "hat", null, "kid"], a: "No. It makes no network connections. Window positions are saved on your Mac only." },
+  { q: "What if I quit?", paint: "blue", riders: ["man", null, null, "cat"], a: "Your windows go back to where Sash first found them. Your apps stay open." },
+  { q: "Why does macOS warn me?", paint: "gold", riders: [null, "man", "kid", null], a: "Apple only notarises apps from paid developer accounts, and Sash does not have one. You allow each version once, or build it yourself." },
+  { q: "Is my Mac still protected?", paint: "green", riders: ["kid", null, "hat", null], a: "Yes. System Integrity Protection stays on. Sash asks for one permission, Accessibility." },
+  { q: "Intel and second displays?", paint: "red", riders: [null, "cat", null, "man"], a: `Built for both, but not tested on real hardware yet. If you have one, [tell us how it goes](${ISSUES}).` },
 ];
 
 export default function Home() {
@@ -58,8 +58,8 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="new" data-nav="new" className="section text-center">
-        <div className="mx-auto w-[min(1240px,100%-32px)]">
+      <section id="new" data-nav="new" className="section overflow-x-clip text-center">
+        <div className="mx-auto w-[min(1160px,100%-24px)]">
           <h2 className="title-section">New in <em>{latest.version}</em></h2>
           <p className="lead mt-3">{latest.title}, <time dateTime={latest.date}>{date(latest.date)}</time></p>
           <WhatsNew items={latest.added ?? []} />
@@ -67,18 +67,9 @@ export default function Home() {
         </div>
       </section>
 
-      <section data-nav="faq" className="section border-t border-line">
-        <div className="shell">
-          <h2 className="title-section text-center">Before you <em>ask</em></h2>
-          <dl className="mt-12 grid gap-x-12 gap-y-12 text-center sm:grid-cols-2 lg:grid-cols-3">
-            {ANSWERS.map(({ glyph, q, a }) => (
-              <div key={q} className="group">
-                <dt className="heading text-ink"><Glyph name={glyph} size={36} weight={1.4} className="mx-auto mb-3.5" />{q}</dt>
-                <dd className="mx-auto mt-1.5 max-w-[34ch] text-[16.5px] leading-normal text-balance"><Inline text={a} /></dd>
-              </div>
-            ))}
-          </dl>
-        </div>
+      <section data-nav="faq" className="overflow-x-clip pt-2 pb-16 md:pb-20">
+        <h2 className="title-section text-center">Before you <em>ask</em></h2>
+        <Answers items={ANSWERS} />
       </section>
     </main>
   );

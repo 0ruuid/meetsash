@@ -2,7 +2,7 @@
 import { readdirSync } from "node:fs"; import { createRequire } from "node:module"; import { dirname, join } from "node:path"; import { fileURLToPath } from "node:url";
 const here=dirname(fileURLToPath(import.meta.url)),web=join(here,"../../web"),sharp=createRequire(join(web,"package.json"))("sharp");
 const M=join(web,"public/media/"),O=join(here,"out/"),S=join(web,"public/scene/");
-for(const f of readdirSync(O).filter(f=>/^(day|dusk)-|^pylon/.test(f)))await sharp(O+f).webp({quality:/back|mid|front/.test(f)?80:88,alphaQuality:90,effort:6}).toFile(S+f.replace("png","webp"));
+for(const f of readdirSync(O).filter(f=>/^(day|dusk|veil)-|^pylon/.test(f)))await sharp(O+f).webp({quality:/back|mid|front|veil/.test(f)?80:88,alphaQuality:90,effort:6}).toFile(S+f.replace("png","webp"));
 await sharp(O+"wall.png").resize(2000).webp({quality:78,effort:6}).toFile(S+"dusk.webp");
 for(const to of["brand/social.png","web/public/brand/social.png"])await sharp(O+"social.png").png({compressionLevel:9,palette:true,quality:95}).toFile(join(here,"../..",to));
 const round=async(f,w,h,r)=>sharp(await sharp(O+f).resize(w,h,{fit:"cover"}).toBuffer()).composite([{input:Buffer.from(`<svg width="${w}" height="${h}"><rect width="${w}" height="${h}" rx="${r}"/></svg>`),blend:"dest-in"}]).png().toBuffer();
