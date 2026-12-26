@@ -13,14 +13,17 @@ const PAINT: Record<Paint, { bar: string; low: string; text: string }> = {
   gold: { bar: "#f0b04a", low: "#c07a2c", text: "#2a2140" }, cream: { bar: "#f7e7c9", low: "#c9a994", text: "#2a2140" },
 };
 
-/** One cabin for each question, hanging from a cable. They arrive along it, and swing when you brush past, push them or scroll. */
+/** How far the cabins still have to go when they come into view, in points. Short, so the text can be read at once. */
+const GLIDE = 110;
+
+/** One cabin for each question, hanging from a cable. They are in place before you get there, glide the last bit as you arrive, and swing when you brush past, push them or scroll. */
 export function Answers({ items }: { items: Answer[] }) {
   const root = useRef<HTMLDListElement>(null), cable = useRef<SVGSVGElement>(null);
   useEffect(() => {
     const el = root.current!, svg = cable.current!, cars = [...el.querySelectorAll<HTMLElement>("[data-car]")], off = new AbortController(), o = { signal: off.signal }, still = calm();
     const s = cars.map(car => ({ car, x: 0, y: 0, mid: 0, top: 0, row: 0, away: still ? 0 : 1, pace: 0, late: 0, swing: 0, turn: 0 }));
     let raf = 0, last = 0, W = 0, seen = false, come = still, scrolled = scrollY;
-    const draw = () => s.forEach(c => { c.car.style.transform = `translate3d(${(c.away * (W + 400)).toFixed(1)}px,${c.y.toFixed(1)}px,0) rotate(${c.swing.toFixed(3)}deg)`; c.car.style.visibility = ""; });
+    const draw = () => s.forEach(c => { c.car.style.transform = `translate3d(${(c.away * GLIDE).toFixed(1)}px,${c.y.toFixed(1)}px,0) rotate(${c.swing.toFixed(3)}deg)`; c.car.style.visibility = ""; });
     const measure = () => {
       W = innerWidth; const left = el.getBoundingClientRect().left, tops = [...new Set(s.map(c => c.car.parentElement!.offsetTop))], dip = Math.min(24, W * 0.018), at = (x: number) => dip * 4 * (x / W) * (1 - x / W);
       s.forEach(c => { const p = c.car.parentElement!; c.mid = left + p.offsetLeft + p.offsetWidth / 2; c.top = p.offsetTop; c.y = at(c.mid); });
@@ -33,8 +36,8 @@ export function Answers({ items }: { items: Answer[] }) {
       for (const c of s) {
         if (come && c.away) {
           if (c.late > 0) { c.late -= dt; busy = true; continue; }
-          const pull = -c.away * 15 - c.pace * 6.6; c.pace += pull * dt; c.away += c.pace * dt; c.turn += pull * dt * 62;
-          if (Math.abs(c.away) < 0.0004 && Math.abs(c.pace) < 0.002) { c.away = 0; c.pace = 0; }
+          const pull = -c.away * 34 - c.pace * 8.6; c.pace += pull * dt; c.away += c.pace * dt; c.turn += pull * dt * 9;
+          if (Math.abs(c.away) < 0.003 && Math.abs(c.pace) < 0.02) { c.away = 0; c.pace = 0; }
           busy = true;
         }
         c.turn += (-c.swing * 30 - c.turn * 2.3) * dt; c.swing = Math.max(-15, Math.min(15, c.swing + c.turn * dt));
@@ -51,9 +54,9 @@ export function Answers({ items }: { items: Answer[] }) {
     addEventListener("scroll", () => { const d = scrollY - scrolled; scrolled = scrollY; if (seen) s.forEach((c, i) => push(c, Math.max(-60, Math.min(60, d)) * (i % 2 ? 0.1 : -0.1))); }, { ...o, passive: true });
     const view = new IntersectionObserver(([e]) => {
       seen = e.isIntersecting;
-      if (seen && !come && e.boundingClientRect.top < innerHeight * 0.86) { come = true; s.forEach((c, i) => { c.late = 0.09 * i; }); }
+      if (seen && !come) { come = true; s.forEach((c, i) => { c.late = 0.03 * i; }); }
       wake();
-    }, { threshold: [0, 0.06, 0.12, 0.2] });
+    });
     const fit = new ResizeObserver(measure); measure(); fit.observe(el); view.observe(el);
     return () => { off.abort(); view.disconnect(); fit.disconnect(); cancelAnimationFrame(raf); };
   }, []);
