@@ -50,9 +50,15 @@ codesign --verify --strict "$APP"
 echo "Built $APP $VERSION ($ARCHS), $(du -sh "$APP" | cut -f1)"
 
 if [ "${1:-}" != "--quick" ]; then
+  # The window that opens is a picture and a saved Finder layout, see scripts/dmg/README.md.
   STAGE=$(mktemp -d); cp -R "$APP" "$STAGE/"; ln -s /Applications "$STAGE/Applications"
-  rm -f build/Sash.dmg
-  hdiutil create -volname Sash -srcfolder "$STAGE" -format ULFO build/Sash.dmg >/dev/null
+  mkdir "$STAGE/.background"; cp scripts/dmg/sky.png "$STAGE/.background/"; cp scripts/dmg/layout.DS_Store "$STAGE/.DS_Store"
+  cp "$APP/Contents/Resources/AppIcon.icns" "$STAGE/.VolumeIcon.icns"
+  WORK=$(mktemp -d); hdiutil create -volname Sash -fs HFS+ -srcfolder "$STAGE" -format UDRW "$WORK/sash.dmg" >/dev/null
+  # Marking the disk as having its own icon only works while it is mounted.
+  hdiutil attach "$WORK/sash.dmg" -nobrowse -noautoopen -mountpoint "$WORK/disk" >/dev/null
+  xcrun SetFile -a C "$WORK/disk"; hdiutil detach "$WORK/disk" >/dev/null || { sleep 3; hdiutil detach -force "$WORK/disk" >/dev/null; }
+  rm -f build/Sash.dmg; hdiutil convert "$WORK/sash.dmg" -format ULFO -o build/Sash.dmg >/dev/null; rm -rf "$WORK"
   rm -rf "$STAGE"
   echo "Built build/Sash.dmg, $(du -h build/Sash.dmg | cut -f1)"
 fi
