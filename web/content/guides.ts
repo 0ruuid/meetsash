@@ -85,7 +85,7 @@ export const guides: Guide[] = [
           ["Permission", "Accessibility", "Accessibility"],
           ["Spaces", "Native, one strip each", "Native, one strip each"],
           ["Signing", "Not notarised", "Signed with a Developer ID"],
-          ["Latest version", "1.0.0, December 2026", "1.0.9, November 2026"],
+          ["Latest version", "1.1.0, December 2026", "1.0.9, November 2026"],
         ],
       },
       { type: "p", text: "Ribbon's prices are the ones on its site that day. It was also advertising a holiday code." },

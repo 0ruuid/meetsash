@@ -97,8 +97,8 @@ macOS ties the Accessibility permission to the exact build. After installing a n
 
 | | |
 | --- | --- |
-| Download | 1.9 MB |
-| App | 3.5 MB |
+| Download | 3.1 MB |
+| App | 4.6 MB |
 | Memory | about 43 MB |
 | CPU when idle | 0% |
 | CPU while sliding nonstop | about 3 to 6% |

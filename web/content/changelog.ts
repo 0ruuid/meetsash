@@ -2,6 +2,25 @@ import type { Release } from "./types";
 
 export const releases: Release[] = [
   {
+    version: "1.1.0",
+    date: "2026-12-26",
+    title: "A new look",
+    added: [
+      { icon: "display", text: "**Day and dusk.** The app now looks like this website. Light mode is the day sky, and dark mode is dusk." },
+      { icon: "board", text: "**Windows on the line.** The menu-bar board shows your open windows as cabins. Click one to go to its window." },
+      { icon: "widths", text: "**Settings you can see.** Layout, Focus and Gestures have a small Mac that follows each change you make." },
+      { icon: "open", text: "**A warm welcome.** The first screen explains the one permission, then shows three shortcuts to start with." },
+      { icon: "slide", text: "**A new mini-map.** The row appears as cabins on a cable while you move along it." },
+      { icon: "layouts", text: "**Our own icons.** Every icon in the app is drawn for Sash, the same as the ones here." },
+      { icon: "download", text: "**Drag it in.** The download opens to a painted window that shows where to drag Sash." },
+    ],
+    notes: [
+      "Updating: drag the new Sash to Applications, then remove Sash from the Accessibility list and add it again. macOS asks for this after each update.",
+      "The download grew from 1.9 MB to 3.1 MB, for the pictures and the font.",
+      "Still not tested on real hardware: Intel Macs, a second display, and three- or four-finger swipes.",
+    ],
+  },
+  {
     version: "1.0.0",
     date: "2026-12-25",
     title: "The first public release",
