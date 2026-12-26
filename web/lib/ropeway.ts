@@ -12,7 +12,7 @@ const FEWEST = 4, MOST = 14;
 
 interface Cabin { kind: Kind; el: HTMLElement; open: number; speed: number; goal: number; fall: number; fallen: number; swing: number; turn: number; wind: number; /** Seconds until it leaves the clouds. */ late: number }
 export interface Parts { root: HTMLElement; row: HTMLElement; cable: SVGSVGElement; layers: { el: HTMLElement; pace: number; drift: number }[]; pylons: HTMLElement[]; /** The hook that shows where the next cabin will hang. */ hook: HTMLElement }
-export interface Setup { scene: "day" | "dusk"; start: Kind[]; /** How far down the cable hangs, from 0 to 1. */ hang: number; pylons: [number, number]; /** Windows come and go by themselves until someone takes over. */ alone?: boolean }
+export interface Setup { scene: "day" | "dusk"; start: Kind[]; /** How far down the cable hangs, from 0 to 1. */ hang: number; /** On narrow screens, how far above the bottom the cable stays, in points. */ low?: number; pylons: [number, number]; /** Windows come and go by themselves until someone takes over. */ alone?: boolean }
 
 const mod = (a: number, b: number) => ((a % b) + b) % b;
 
@@ -57,7 +57,7 @@ export function ropeway(p: Parts, set: Setup) {
   };
 
   const measure = () => {
-    W = p.root.offsetWidth; H = p.root.offsetHeight; u = Math.max(0.56, Math.min(1.12, (H / 900) * 0.95)) * (W < 640 ? 0.86 : 1); y0 = H * set.hang;
+    W = p.root.offsetWidth; H = p.root.offsetHeight; u = Math.max(0.56, Math.min(1.12, (H / 900) * 0.95)) * (W < 640 ? 0.86 : 1); y0 = W < 768 && set.low ? H - set.low : H * set.hang;
     const s = p.cable, d: string[] = [];
     s.setAttribute("viewBox", `0 0 ${W} ${H}`);
     for (let x = -8; x <= W + 8; x += 8) d.push(`${x} ${cableAt(x).toFixed(1)}`);

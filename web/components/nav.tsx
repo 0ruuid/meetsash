@@ -36,6 +36,14 @@ export function Nav() {
     return () => removeEventListener("keydown", close);
   }, [open]);
 
+  // The footer is a picture with its own links, so the bar steps aside there.
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    const seen = new IntersectionObserver(([e]) => setAway(e.isIntersecting), { rootMargin: "0px 0px -70% 0px" });
+    const end = document.querySelector("body > footer"); if (end) seen.observe(end);
+    return () => { seen.disconnect(); setAway(false); };
+  }, [path]);
+
   // On the home page the mark follows the section in the middle of the screen.
   useEffect(() => {
     if (path !== "/") return;
@@ -49,7 +57,7 @@ export function Nav() {
   }, [path]);
 
   return (
-    <header className="sticky top-[18px] z-40 mx-auto mt-[18px] h-14 w-fit max-md:w-[calc(100%-24px)]">
+    <header inert={away} className={`sticky top-[18px] z-40 mx-auto mt-[18px] h-14 w-fit transition-[translate,opacity] duration-400 ease-out max-md:w-[calc(100%-24px)] ${away ? "-translate-y-20 opacity-0" : ""}`}>
       <div className={`flex h-14 items-center rounded-full pr-2 pl-5 transition-[background-color,box-shadow,color] duration-300 ${clear ? "text-white" : "bg-white text-ink shadow-bar"}`}>
         <Link href="/" aria-label="Sash, home" onClick={() => setOpen(false)} className="mr-auto rounded-full md:mr-4"><Logo className="h-7 w-auto" /></Link>
         <nav ref={row} aria-label="Main" onPointerLeave={back} onBlur={back} className="relative hidden items-center text-[14.5px] font-medium md:flex">

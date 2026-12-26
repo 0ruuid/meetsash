@@ -1,43 +1,39 @@
 import Link from "next/link";
-import { guidePath, guides } from "@/lib/content";
 import { DOWNLOAD, ISSUES, RELEASES, REPO } from "@/lib/site";
-import { Download } from "./button";
 import { Glyph, type GlyphName } from "./glyph";
+import { Logo } from "./logo";
 import { Ropeway } from "./ropeway";
 import { Wordmark } from "./wordmark";
 
-const pick = (group: string, n: number) => guides.filter(g => g.group === group).slice(0, n).map(g => [g.title, guidePath(g)] as [string, string]);
-
 const COLUMNS: { glyph: GlyphName; title: string; links: [string, string][] }[] = [
-  { glyph: "strip", title: "Product", links: [["How it works", "/#features"], ["Download", DOWNLOAD], ["User guide", "/guide"], ["Shortcuts", "/shortcuts"], ["Changelog", "/changelog"]] },
-  { glyph: "book", title: "Guides", links: [...pick("Learn", 3), ...pick("Use", 2), ["All guides", "/guides"]] },
-  { glyph: "compare", title: "Compare", links: [["Every window manager", "/compare"], ...pick("Compare", 4)] },
-  { glyph: "code", title: "Project", links: [["GitHub", REPO], ["Releases", RELEASES], ["Report a problem", ISSUES], ["MIT licence", `${REPO}/blob/main/LICENSE`]] },
+  { glyph: "strip", title: "Product", links: [["How it works", "/#features"], ["User guide", "/guide"], ["Shortcuts", "/shortcuts"], ["Changelog", "/changelog"]] },
+  { glyph: "book", title: "Learn", links: [["All guides", "/guides"], ["Compare apps", "/compare"], ["Sash vs Ribbon", "/guides/sash-vs-ribbon"], ["Sash vs OmniWM", "/guides/sash-vs-omniwm"]] },
+  { glyph: "code", title: "Project", links: [["GitHub", REPO], ["Releases", RELEASES], ["Get help", ISSUES], ["MIT licence", `${REPO}/blob/main/LICENSE`]] },
 ];
 
+/** One picture with everything in its sky. Nothing sits below it. */
 export function Footer() {
-  const link = "inline-block py-1 text-[#bdb9dc] transition-colors hover:text-white focus-visible:outline-white";
+  const link = "pointer-events-auto inline-block py-1.5 text-[#e6e3f7] transition-colors hover:text-white focus-visible:outline-white";
   return (
-    <footer className="bg-night text-white">
-      <div className="relative isolate h-[clamp(460px,min(92svh,64vw),980px)] max-md:h-[min(72svh,560px)]">
-        <Ropeway scene="dusk" fade="h-[26%] to-night to-92%">
-          <Wordmark className="rise absolute inset-x-0 bottom-[40%] mx-auto w-[min(50vw,78svh,820px)] max-md:bottom-[49%] max-md:w-[68vw]" />
-        </Ropeway>
-      </div>
-      {/* Overlaps the picture by a hair, so no seam shows on fractional sizes. */}
-      <div className="relative -mt-0.5 bg-night">
-      {/* On the last clouds of the picture. */}
-      <p className="-mb-6 flex -translate-y-11 justify-center pb-10"><Download className="btn-light" /></p>
-      <div className="mx-auto grid w-fit max-w-[calc(100%-40px)] grid-cols-2 gap-x-8 gap-y-10 pt-10 pb-14 md:grid-cols-[repeat(4,auto)] md:gap-x-[clamp(32px,6vw,88px)]">
-        {COLUMNS.map(c => (
-          <nav key={c.title} aria-label={c.title} className="group">
-            <Glyph name={c.glyph} size={30} weight={1.5} className="mb-3 text-[#f3d6cf]" />
-            <h2 className="text-[15px] font-semibold text-white">{c.title}</h2>
-            <ul className="mt-3 text-[15px] leading-snug md:max-w-[25ch]">{c.links.map(([t, h]) => <li key={h}>{h.startsWith("/") ? <Link href={h} className={link}>{t}</Link> : <a href={h} className={link}>{t}</a>}</li>)}</ul>
-          </nav>
-        ))}
-      </div>
-      <p className="shell pb-10 text-center text-[15px] text-[#9c97c4]">Sash is free, and so is its code.</p>
+    <footer className="relative isolate h-svh max-h-[1000px] min-h-[640px] overflow-hidden bg-night text-white max-md:h-auto max-md:max-h-none max-md:pb-[372px]">
+      <Ropeway scene="dusk">
+        <Wordmark className="rise absolute inset-x-0 bottom-[40%] mx-auto w-[min(56vw,clamp(340px,155svh-720px,800px))] max-md:bottom-[250px] max-md:w-[68vw]" />
+      </Ropeway>
+      {/* The sky behind the text stays clickable, so the line can still be dragged from there. */}
+      <div className="pointer-events-none relative mx-auto flex w-[min(1480px,100%-clamp(40px,8vw,144px))] justify-between gap-x-10 gap-y-9 pt-[clamp(40px,7svh,72px)] max-md:flex-col">
+        <div>
+          <Link href="/" aria-label="Sash, home" className="pointer-events-auto -ml-0.5 inline-block rounded-md focus-visible:outline-white"><Logo className="h-10 w-auto" /></Link>
+          <p className="mt-4 text-[18px] leading-normal">Your Mac windows, side by side.<br />Free, and so is the code.</p>
+          <a href={DOWNLOAD} className="btn-primary btn-small btn-light pointer-events-auto mt-6"><Glyph name="download" size={18} weight={1.9} className="-ml-0.5" />Download for Mac</a>
+        </div>
+        <div className="grid grid-cols-[repeat(3,auto)] gap-x-[clamp(16px,4.5vw,76px)] max-md:justify-between">
+          {COLUMNS.map(c => (
+            <nav key={c.title} aria-label={c.title} className="group">
+              <h2 className="flex items-center gap-2 text-[16px] font-semibold text-white"><Glyph name={c.glyph} size={20} className="max-sm:hidden" />{c.title}</h2>
+              <ul className="mt-2.5 text-[16px] leading-snug max-sm:text-[15px]">{c.links.map(([t, h]) => <li key={h}>{h.startsWith("/") ? <Link href={h} className={link}>{t}</Link> : <a href={h} className={link}>{t}</a>}</li>)}</ul>
+            </nav>
+          ))}
+        </div>
       </div>
     </footer>
   );
