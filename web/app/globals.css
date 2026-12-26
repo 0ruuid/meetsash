@@ -32,6 +32,8 @@
   html { scroll-padding-top: 104px; -webkit-text-size-adjust: 100%; }
   body { background: var(--color-page); color: var(--color-body); font-size: 17px; line-height: 1.6; letter-spacing: -0.006em; -webkit-font-smoothing: antialiased; }
   h1, h2, h3 { color: var(--color-ink); text-wrap: balance; }
+  /* The clouds that lead to the footer drift up behind the end of the page, never over it. */
+  main { position: relative; z-index: 1; }
   p { text-wrap: pretty; }
   button, summary, select, [role="tab"] { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--color-deep); outline-offset: 3px; }
