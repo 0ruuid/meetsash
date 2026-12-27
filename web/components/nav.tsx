@@ -3,17 +3,18 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { GLOW, useGlide } from "@/lib/glide";
-import { REPO } from "@/lib/site";
 import { Download } from "./button";
+import { FeedbackButton } from "./feedback";
 import { Glyph } from "./glyph";
 import { Logo } from "./logo";
 
-const LINKS = [["How it works", "/#features"], ["Compare", "/compare"], ["Shortcuts", "/shortcuts"], ["Guides", "/guides"], ["Changelog", "/changelog"]] as const;
-const HERE: Record<string, number> = { features: 0, compare: 1, new: 4 };
+/** The few places people look for. Everything else is in the footer. */
+const LINKS = [["Compare", "/compare"], ["Shortcuts", "/shortcuts"], ["Guides", "/guides"]] as const;
+const HERE: Record<string, number> = { compare: 0 };
 
 export function Nav() {
   const [open, setOpen] = useState(false), [part, setPart] = useState<number | null>(null), path = usePathname().replace(/(\/index)?\.html$/, "") || "/";
-  const page = LINKS.findIndex(([, h]) => !h.includes("#") && (path === h || path.startsWith(`${h}/`) || (h === "/guides" && path === "/guide")));
+  const page = LINKS.findIndex(([, h]) => path === h || path.startsWith(`${h}/`) || (h === "/guides" && path === "/guide"));
   const at = page >= 0 ? page : path === "/" ? part : null;
   const { row, glow, to, back } = useGlide<HTMLElement>(at);
 
@@ -60,16 +61,17 @@ export function Nav() {
     <header inert={away} className={`sticky top-[18px] z-40 mx-auto mt-[18px] h-14 w-fit transition-[translate,opacity] duration-400 ease-out max-md:w-[calc(100%-24px)] ${away ? "-translate-y-20 opacity-0" : ""}`}>
       <div className={`flex h-14 items-center rounded-full pr-2 pl-5 transition-[background-color,box-shadow,color] duration-300 ${clear ? "text-white" : "bg-white text-ink shadow-bar"}`}>
         <Link href="/" aria-label="Sash, home" onClick={() => setOpen(false)} className="mr-auto rounded-full md:mr-4"><Logo className="h-7 w-auto" /></Link>
-        <nav ref={row} aria-label="Main" onPointerLeave={back} onBlur={back} className="relative hidden items-center text-[14.5px] font-medium md:flex">
+        <nav ref={row} aria-label="Main" onPointerLeave={back} onBlur={back} className="relative hidden items-center gap-1 text-[15px] font-medium md:flex">
           <span ref={glow} aria-hidden className={`${GLOW} ${clear ? "bg-white/16" : "bg-tint"}`} />
-          {LINKS.map(([text, href], i) => <Link key={href} href={href} data-glide aria-current={page === i ? "page" : at === i ? "true" : undefined} onPointerEnter={() => to(i)} onFocus={() => to(i)} className={`relative rounded-full px-3 py-2 whitespace-nowrap transition-colors duration-200 ${clear ? "text-white" : `hover:text-ink ${at === i ? "text-ink" : "text-quiet"}`}`}>{text}</Link>)}
+          {LINKS.map(([text, href], i) => <Link key={href} href={href} data-glide aria-current={page === i ? "page" : at === i ? "true" : undefined} onPointerEnter={() => to(i)} onFocus={() => to(i)} className={`relative rounded-full px-3.5 py-2 whitespace-nowrap transition-colors duration-200 ${clear ? "text-white" : `hover:text-ink ${at === i ? "text-ink" : "text-quiet"}`}`}>{text}</Link>)}
+          <FeedbackButton onPointerEnter={() => to(LINKS.length)} onFocus={() => to(LINKS.length)} className={`relative rounded-full px-3.5 py-2 whitespace-nowrap transition-colors duration-200 ${clear ? "text-white" : "text-quiet hover:text-ink"}`}>Feedback</FeedbackButton>
         </nav>
-        <a href={REPO} aria-label="Sash on GitHub" className={`grid size-10 place-items-center rounded-full transition-colors md:ml-1 ${clear ? "hover:bg-white/16" : "hover:bg-tint"}`}><Glyph name="github" size={20} /></a>
-        <Download small className={`ml-1 ${clear ? "btn-light" : ""}`} />
+        <Download small className={`md:ml-3 ${clear ? "btn-light" : ""}`} />
         <button type="button" aria-expanded={open} aria-controls="menu" aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen(!open)} className="ml-1 grid size-10 place-items-center rounded-full md:hidden"><Glyph name={open ? "close" : "menu"} weight={2.2} size={21} /></button>
       </div>
       <nav id="menu" aria-label="Menu" inert={!open} className={`absolute inset-x-0 top-full mt-2 grid origin-top rounded-panel bg-white p-3 text-center text-[19px] font-medium shadow-bar transition-[opacity,transform] duration-300 ease-out md:hidden ${open ? "" : "pointer-events-none -translate-y-2 scale-[0.98] opacity-0"}`}>
         {LINKS.map(([text, href], i) => <Link key={href} href={href} onClick={() => setOpen(false)} aria-current={page === i ? "page" : undefined} className={`rounded-full py-2.5 active:bg-tint ${at === i ? "text-ink" : "text-quiet"}`}>{text}</Link>)}
+        <FeedbackButton onOpen={() => setOpen(false)} className="rounded-full py-2.5 text-quiet active:bg-tint">Feedback</FeedbackButton>
       </nav>
     </header>
   );

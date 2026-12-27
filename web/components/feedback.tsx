@@ -13,8 +13,8 @@ const KINDS: { id: string; name: string; glyph: GlyphName; asks: string }[] = [
 interface Picture { id: number; blob: Blob; url: string }
 
 /** Opens the form. A copy of the site without an address for it (see docs/feedback.md) links to GitHub instead. */
-export const FeedbackButton = ({ className, children }: { className?: string; children: React.ReactNode }) =>
-  FEEDBACK ? <button type="button" aria-haspopup="dialog" className={className} onClick={() => dispatchEvent(new Event(OPEN))}>{children}</button> : <a href={ISSUES} className={className}>{children}</a>;
+export const FeedbackButton = ({ onOpen, children, ...rest }: { onOpen?: () => void } & Pick<React.HTMLAttributes<HTMLElement>, "className" | "children" | "onPointerEnter" | "onFocus">) =>
+  FEEDBACK ? <button type="button" data-glide aria-haspopup="dialog" {...rest} onClick={() => { onOpen?.(); dispatchEvent(new Event(OPEN)); }}>{children}</button> : <a href={ISSUES} data-glide {...rest}>{children}</a>;
 
 /** Draws the picture again as a JPEG small enough to send. The copy has no place, camera or file name in it. */
 async function shrink(file: Blob): Promise<Blob | null> {
