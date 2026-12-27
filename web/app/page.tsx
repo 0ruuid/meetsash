@@ -60,7 +60,7 @@ export default function Home() {
         <div className="mx-auto w-[min(1160px,100%-24px)]">
           <h2 className="title-section">New in <em>{latest.version}</em></h2>
           <p className="lead mt-3">{latest.title}, <time dateTime={latest.date}>{date(latest.date)}</time></p>
-          <WhatsNew items={latest.added ?? []} />
+          <WhatsNew items={latest.added ?? latest.improved ?? []} />
           <p className="mt-8"><Link href="/changelog" className="link">Read the full changelog</Link></p>
         </div>
       </section>

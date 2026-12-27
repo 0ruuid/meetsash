@@ -2,6 +2,22 @@ import type { Release } from "./types";
 
 export const releases: Release[] = [
   {
+    version: "1.1.1",
+    date: "2026-12-27",
+    title: "Smoother sliding",
+    improved: [
+      { icon: "slide", text: "**No more freezing.** One busy app no longer stops the row. The other windows keep moving, and the busy one catches up." },
+      { icon: "display", text: "**On time.** A slide that hits a hiccup still ends on time, instead of finishing in slow motion." },
+      { icon: "keys", text: "**Quicker off the mark.** Windows start moving right away when you press a shortcut." },
+      { icon: "widths", text: "**Wider without the jump.** A window that grows near the edge of the screen fills in as it slides." },
+    ],
+    notes: [
+      "Updating: drag the new Sash to Applications, then remove Sash from the Accessibility list and add it again. macOS asks for this after each update.",
+      "A very busy app can trail its neighbours a little during a slide. It lines up again when it lands.",
+      "Still not tested on real hardware: Intel Macs, a second display, and three- or four-finger swipes.",
+    ],
+  },
+  {
     version: "1.1.0",
     date: "2026-12-26",
     title: "A new look",

@@ -2,6 +2,16 @@
 
 What changed in each version of Sash. Version numbers follow [Semantic Versioning](https://semver.org).
 
+## 1.1.1
+
+Smoother sliding. Update by dragging the new Sash to Applications, then remove Sash from the Accessibility list and add it again.
+
+- One busy app no longer freezes the row. The other windows keep moving, and the busy one catches up
+- A slide that hits a hiccup still ends on time, instead of finishing in slow motion
+- Windows start moving right away when you press a shortcut
+- A window that gets wider near the edge of the screen fills in as it slides, instead of jumping to its full size at the end
+- A very busy app can trail its neighbours a little during a slide. It lines up again when it lands
+
 ## 1.1.0
 
 A new look. Update by dragging the new Sash to Applications, then remove Sash from the Accessibility list and add it again.

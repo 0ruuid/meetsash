@@ -20,7 +20,7 @@ export default function Changelog() {
             <section key={r.version} aria-labelledby={`v${r.version}`}>
               <h2 id={`v${r.version}`}>{r.version}</h2>
               <p className="mt-1.5! text-[16px] text-quiet">{r.title}, <time dateTime={r.date}>{date(r.date)}</time></p>
-              {([["New", r.added?.map(a => a.text)], ["Fixed", r.fixed], ["Good to know", r.notes]] as const).map(([name, items]) => items && items.length > 0 && (
+              {([["New", r.added?.map(a => a.text)], ["Improved", r.improved?.map(a => a.text)], ["Fixed", r.fixed], ["Good to know", r.notes]] as const).map(([name, items]) => items && items.length > 0 && (
                 <div key={name}><h3>{name}</h3><ul>{items.map(t => <li key={t}><Inline text={t} /></li>)}</ul></div>
               ))}
             </section>
