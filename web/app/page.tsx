@@ -19,9 +19,9 @@ export const metadata: Metadata = { alternates: { canonical: `${SITE}/` } };
 const WINDOWS = ["safari", "textedit", "terminal", "preview"] as const;
 const ANSWERS: Answer[] = [
   { q: "Is it really free?", paint: "red", riders: ["cat", null, "man", null], a: "Yes. No paid version, no trial, no account. The source is public under the MIT licence." },
-  { q: "Does it collect anything?", paint: "cream", riders: [null, "hat", null, "kid"], a: "No. It only goes online to send feedback, when you press Send. Window positions are saved on your Mac only." },
+  { q: "Does it collect anything?", paint: "cream", riders: [null, "hat", null, "kid"], a: "No. It goes online to look for updates, which you can turn off, and to send feedback when you press Send. Window positions stay on your Mac." },
   { q: "What if I quit?", paint: "blue", riders: ["man", null, null, "cat"], a: "Your windows go back to where Sash first found them. Your apps stay open." },
-  { q: "Why does macOS warn me?", paint: "gold", riders: [null, "man", "kid", null], a: "Apple only notarises apps from paid developer accounts, and Sash does not have one. You allow each version once, or build it yourself." },
+  { q: "Why does macOS warn me?", paint: "gold", riders: [null, "man", "kid", null], a: "Apple only notarises apps from paid developer accounts, and Sash does not have one. You allow it once, and later versions arrive by themselves." },
   { q: "Is my Mac still protected?", paint: "green", riders: ["kid", null, "hat", null], a: "Yes. System Integrity Protection stays on. Sash asks for one permission, Accessibility." },
   { q: "Intel and second displays?", paint: "red", riders: [null, "cat", null, "man"], a: `Built for both, but not tested on real hardware yet. If you have one, [tell us how it goes](${ISSUES}).` },
 ];

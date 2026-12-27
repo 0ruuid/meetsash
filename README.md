@@ -67,11 +67,13 @@ Sash is not notarised. Apple only notarises apps from paid developer accounts, a
 2. Open **System Settings > Privacy & Security** and scroll down to Security.
 3. Next to the message about Sash, choose **Open Anyway**, then confirm.
 
-You only do this once for each version you install. If you would rather not, you can [build Sash yourself](#build-from-source).
+You only do this once. Later versions arrive by themselves. If you would rather not, you can [build Sash yourself](#build-from-source).
 
 ### Updating
 
-macOS ties the Accessibility permission to the exact build. After installing a new version, remove Sash from the Accessibility list and add it again.
+Sash updates itself. It looks on GitHub once a day, and a new version goes in when Sash quits, or when you choose **Update** on the board. You can turn this off in **Settings > General**.
+
+Versions before 1.2.0 cannot do this. Download the new one by hand, then remove Sash from the Accessibility list and add it again. You only do that once.
 
 ## Main shortcuts
 
@@ -109,7 +111,7 @@ Sash is native Swift with no dependencies.
 
 ## Privacy
 
-- Sash goes online only when you press Send in the feedback window. It sends what that window shows: your message, and the pictures, email address and setup line if you include them. There is no account, no tracking and no update check.
+- Sash goes online for two things. Once a day it asks GitHub for the newest version, which you can turn off. When you press Send in the feedback window, it sends what that window shows: your message, and the pictures, email address and setup line if you include them. There is no account and no tracking.
 - It needs one permission, Accessibility, to see and move windows. System Integrity Protection stays on.
 - Shortcuts use system hot keys, so your typing never passes through Sash.
 - Window positions and column order are saved on your Mac, so Sash can put things back. Window titles are not saved.
@@ -138,7 +140,7 @@ scripts/package.sh --quick   # build/Sash.app for this Mac
 scripts/package.sh           # universal build/Sash.app and build/Sash.dmg
 ```
 
-After each rebuild, remove Sash from the Accessibility list and add it again. Signing with your own Developer ID avoids that. Set `SASH_SIGN_IDENTITY` to its name before running `scripts/package.sh`.
+After each rebuild, remove Sash from the Accessibility list and add it again. Signing with a certificate of your own avoids that. Set `SASH_SIGN_IDENTITY` to its name before running `scripts/package.sh`. A copy you build yourself tells you about new versions but does not replace itself.
 
 ## Not tested yet
 

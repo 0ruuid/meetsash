@@ -57,7 +57,7 @@ final class BoardController: NSObject {
 
     private func open() {
         guard let button = item.button, let window = button.window else { return }
-        let host = NSHostingView(rootView: BoardView(app: app, engine: app.engine, close: { [weak self] in self?.close() }))
+        let host = NSHostingView(rootView: BoardView(app: app, engine: app.engine, updater: app.updater, close: { [weak self] in self?.close() }))
         let size = host.fittingSize
         let p = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView], backing: .buffered, defer: false)
         p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true
@@ -92,6 +92,7 @@ final class BoardController: NSObject {
 struct BoardView: View {
     @ObservedObject var app: AppController
     @ObservedObject var engine: Engine
+    @ObservedObject var updater: Updater
     var close: () -> Void
     @State private var hint = ""
 
@@ -119,7 +120,8 @@ struct BoardView: View {
                 .padding(EdgeInsets(top: 14, leading: 18, bottom: 12, trailing: 18))
                 Text(hint.isEmpty ? resting : hint).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
                     .frame(maxWidth: .infinity).padding(.horizontal, 118)
-                    .overlay(alignment: .trailing) { FeedbackLink { close(); app.giveFeedback() }.padding(.trailing, 18) }.padding(.bottom, 12)
+                    .overlay(alignment: .leading) { update.padding(.leading, 18) }
+                    .overlay(alignment: .trailing) { FootLink(.chat, "Feedback") { close(); app.giveFeedback() }.accessibilityLabel("Send feedback").padding(.trailing, 18) }.padding(.bottom, 12)
             }
         }
         .background(Color.page)
@@ -148,6 +150,14 @@ struct BoardView: View {
                 .onAppear { if let f = snap.focused { reader.scrollTo(f, anchor: .center) } }
             }.offset(y: 54)
         }.frame(width: 614, height: 172).clipped()
+    }
+
+    @ViewBuilder private var update: some View {
+        switch updater.state {
+        case .ready(let v): FootLink(.download, "Update to \(v)", bright: true) { updater.restart() }.onHover { hint = $0 ? "Restarts Sash. It takes a second." : "" }
+        case .out(let v): FootLink(.download, "Get \(v)", bright: true) { close(); NSWorkspace.shared.open(Updater.page(v)) }
+        default: EmptyView()
+        }
     }
 
     private var resting: String {
@@ -298,13 +308,16 @@ private struct Tile<Content: View>: View {
     }
 }
 
-private struct FeedbackLink: View {
+/// A small link in the bottom line of the board.
+private struct FootLink: View {
+    var glyph: Glyph.Name, text: String, bright = false
     var action: () -> Void
     @State private var over = false
+    init(_ glyph: Glyph.Name, _ text: String, bright: Bool = false, action: @escaping () -> Void) { self.glyph = glyph; self.text = text; self.bright = bright; self.action = action }
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) { Glyph(.chat, size: 14); Text("Feedback") }.font(.system(size: 12, weight: .medium)).foregroundStyle(over ? .primary : .secondary).contentShape(Rectangle())
-        }.buttonStyle(.plain).onHover { over = $0 }.accessibilityLabel("Send feedback")
+            HStack(spacing: 5) { Glyph(glyph, size: 14); Text(text) }.font(.system(size: 12, weight: .medium)).foregroundStyle(bright ? AnyShapeStyle(Color.brandText) : AnyShapeStyle(over ? .primary : .secondary)).contentShape(Rectangle())
+        }.buttonStyle(.plain).onHover { over = $0 }
     }
 }
 

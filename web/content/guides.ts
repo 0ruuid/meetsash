@@ -180,7 +180,7 @@ export const guides: Guide[] = [
           ["Workspaces", "Your macOS Spaces", "Its own workspaces"],
           ["Permissions", "Accessibility", "Accessibility and Input Monitoring"],
           ["Notarised", "No", "Yes"],
-          ["Update check", "None", "Once a day, and you can turn it off"],
+          ["Update check", "Once a day, and you can turn it off", "Once a day, and you can turn it off"],
           ["Settings", "Settings window and a text file", "Settings window and a Luau file"],
         ],
       },

@@ -2,7 +2,7 @@
 # Builds build/Sash.app and build/Sash.dmg for Apple silicon and Intel. Needs only the Command Line Tools.
 #   scripts/package.sh          both architectures, with a disk image
 #   scripts/package.sh --quick  this Mac's architecture only, no disk image
-# Set SASH_SIGN_IDENTITY to a "Developer ID Application: ..." name to sign for other people's Macs. The default is ad hoc.
+# Set SASH_SIGN_IDENTITY to the name or SHA-1 of a certificate to sign with it. Releases do, see signing-key.sh. The default is ad hoc.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION=$(cat VERSION); SIGN="${SASH_SIGN_IDENTITY:--}"; FEEDBACK=$(cat web/FEEDBACK_ADDRESS); APP=build/Sash.app

@@ -2,6 +2,25 @@ import type { Release } from "./types";
 
 export const releases: Release[] = [
   {
+    version: "1.2.0",
+    date: "2026-12-28",
+    title: "Updates by itself",
+    added: [
+      { icon: "download", text: "**Updates by itself.** Sash looks for a new version once a day and puts it in place when it quits. You can turn this off in Settings." },
+      { icon: "check", text: "**Keeps its permission.** From this version on, an update no longer makes you allow Sash again." },
+      { icon: "chat", text: "**Send feedback.** Report a problem or share an idea without leaving Sash. It is on the menu-bar board, in Settings and in About." },
+      { icon: "picture", text: "**Show what you mean.** Choose, drop or paste up to three pictures. Sash makes them smaller and leaves out where they were taken." },
+      { icon: "private", text: "**You decide what goes.** An email address is optional, and you can leave out your Mac's details. The window shows everything it sends." },
+      { icon: "terminal", text: "**From the terminal.** `sashctl feedback` opens the same window." },
+    ],
+    fixed: ["⌘C, ⌘V, ⌘A and ⌘Z now work in the text fields of Sash's own windows."],
+    notes: [
+      "Sash now goes online for two things: looking for updates, and sending your feedback when you press Send. There is still no account and no tracking.",
+      "Updating to this one: drag the new Sash to Applications, then remove Sash from the Accessibility list and add it again. This is the last time.",
+      "Still not tested on real hardware: Intel Macs, a second display, and three- or four-finger swipes.",
+    ],
+  },
+  {
     version: "1.1.1",
     date: "2026-12-27",
     title: "Smoother sliding",

@@ -139,6 +139,7 @@ public struct Config: Equatable, Sendable {
     public var scrollSpeed = 1.0
     public var restoreSession = true
     public var startOnLaunch = true
+    public var autoUpdate = true
     public var groupNativeTabs = true
     public var style = ShortcutStyle.arrows
     public var aliases = false
@@ -182,6 +183,7 @@ public struct Config: Equatable, Sendable {
         if let n = t.number("input", "scroll_speed") { scrollSpeed = clamp(n, 0.2...4) }
         if let b = t.bool("options", "restore_session") { restoreSession = b }
         if let b = t.bool("options", "start_on_launch") { startOnLaunch = b }
+        if let b = t.bool("options", "auto_update") { autoUpdate = b }
         if let b = t.bool("options", "disable_native_tabs") { groupNativeTabs = !b }
         if let s = t.string("shortcuts", "style"), let v = ShortcutStyle(rawValue: s) { style = v }
         if let b = t.bool("shortcuts", "short_aliases") { aliases = b }
@@ -243,6 +245,8 @@ public struct Config: Equatable, Sendable {
     [options]
     start_on_launch = true
     restore_session = true
+    # Looks for a new version on GitHub once a day, and puts it in place when Sash quits.
+    auto_update = true
     disable_native_tabs = false
 
     [shortcuts]

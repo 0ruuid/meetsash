@@ -8,6 +8,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     let store = ConfigStore()
     lazy var engine = Engine(store: store)
     let hotKeys = HotKeys()
+    let updater = Updater()
     private let gestures = Gestures()
     private let server: ControlServer
     private var board: BoardController!
@@ -62,6 +63,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
             source.resume(); signals.append(source)
         }
         if trusted { if store.config.startOnLaunch { engine.start() } } else { greeting = true; showSettings(.general); waitForPermission() }
+        updater.start { [weak self] in self?.store.config.autoUpdate == true }
         // Last, so a command that arrived while starting finds everything in place.
         server.handle = { [weak self] in self?.answer($0) ?? "error: not ready\n" }
         #if DEBUG
@@ -72,6 +74,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     func applicationWillTerminate(_: Notification) {
         engine.stop(wait: true)
         server.stop()
+        updater.finish()
     }
 
     func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool { if settings == nil { greeting = !trusted }; showSettings(pane); return false }
@@ -125,6 +128,9 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         case "slow": return engine.slowTicks.joined(separator: "\n") + "\n"
         case "lock": Engine.pretendLocked = w[1] == "on"; engine.lockChanged()
         case "feedback": giveFeedback(); return feedback?.pretend(Array(w.dropFirst())) ?? "no window\n"
+        case "update":
+            if w.last == "check" { updater.check(asked: true) } else if w.last == "restart" { updater.restart() }
+            return "\(Updater.current) \(updater.state)\n"
         case "draw": return draw(w)
         default: return "error\n"
         }
@@ -140,15 +146,16 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         greeting = w.contains("greeting")
         if w.contains("untrusted") { trusted = false }
         if w.contains("sample") { engine.pretend() }
+        if w.contains("update"), let v = Version("1.3.0") { updater.pretend(.ready(v)) }
         let form = FeedbackDraft()
         if onForm, w.contains("sample") { form.pretend(sent: w.contains("sent")) }
         if !onBoard && !onForm {
             guard let p = Pane.allCases.first(where: { $0.rawValue.lowercased().replacingOccurrences(of: " ", with: "-") == w[1] }) else { return "error\n" }
             pane = p; refreshChecks()
         }
-        let view: NSView = onBoard ? NSHostingView(rootView: BoardView(app: self, engine: engine, close: {}).environment(\.controlActiveState, .key))
+        let view: NSView = onBoard ? NSHostingView(rootView: BoardView(app: self, engine: engine, updater: updater, close: {}).environment(\.controlActiveState, .key))
             : onForm ? NSHostingView(rootView: FeedbackView(draft: form, close: {}).environment(\.controlActiveState, .key))
-            : NSHostingView(rootView: SettingsView(app: self, store: store, engine: engine).environment(\.controlActiveState, .key))
+            : NSHostingView(rootView: SettingsView(app: self, store: store, engine: engine, updater: updater).environment(\.controlActiveState, .key))
         let size = onBoard ? view.fittingSize : onForm ? FeedbackView.size : NSSize(width: 800, height: w.contains("tall") ? 2300 : 600)
         let win = NSWindow(contentRect: NSRect(origin: NSPoint(x: 60, y: 60), size: size), styleMask: .borderless, backing: .buffered, defer: false)
         win.isReleasedWhenClosed = false
@@ -286,7 +293,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         pane = p
         refreshChecks()
         if settings == nil {
-            let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(app: self, store: store, engine: engine)))
+            let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(app: self, store: store, engine: engine, updater: updater)))
             w.title = "Sash"; w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true
             w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
             w.setContentSize(NSSize(width: 800, height: 600)); w.center()

@@ -88,7 +88,7 @@ open "sash://layout?name=2+1"`}</Code>
   </> },
   { id: "help", title: "If something goes wrong", body: <>
     <h3>Nothing moves</h3><p>Open <B>Settings &gt; Mac setup</B>. Accessibility may be off, Stage Manager may be on, or another window manager may be running.</p>
-    <h3>Accessibility is on, but Sash still asks</h3><p>This can happen after an update. Remove Sash from the Accessibility list with the minus button, then add it again.</p>
+    <h3>Accessibility is on, but Sash still asks</h3><p>This can happen after updating from 1.1.1 or earlier. Remove Sash from the Accessibility list with the minus button, then add it again.</p>
     <h3>Open Anyway is missing</h3><p>It only appears after macOS has blocked the app. Open Sash once more, close the warning and look again.</p>
     <h3>A shortcut does nothing</h3><p>macOS or another app may be using it. <B>Settings &gt; Shortcuts</B> marks the ones that clash, and you can record a new key there.</p>
     <h3>An app keeps leaving the strip</h3><p>Some apps move their own windows. After a few tries Sash lets them float, and names them in <B>Settings &gt; Apps</B>.</p>

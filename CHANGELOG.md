@@ -2,6 +2,17 @@
 
 What changed in each version of Sash. Version numbers follow [Semantic Versioning](https://semver.org).
 
+## 1.2.0
+
+Sash now updates itself, and you can send feedback from the app. To get this version, drag the new Sash to Applications, then remove Sash from the Accessibility list and add it again. This is the last time.
+
+- Sash looks for a new version once a day and puts it in place when it quits. Turn it off in Settings, or with `auto_update`
+- Updates keep the Accessibility permission
+- Send feedback from the menu-bar board, Settings or About, with up to three pictures. An email address and your Mac's details are optional
+- `sashctl feedback` opens the same window
+- ⌘C, ⌘V, ⌘A and ⌘Z now work in the text fields of Sash's own windows
+- Sash now goes online for two things: looking for updates, and sending your feedback when you press Send. There is still no account and no tracking
+
 ## 1.1.1
 
 Smoother sliding. Update by dragging the new Sash to Applications, then remove Sash from the Accessibility list and add it again.

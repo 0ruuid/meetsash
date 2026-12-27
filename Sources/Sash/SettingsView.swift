@@ -37,6 +37,7 @@ struct SettingsView: View {
     @ObservedObject var app: AppController
     @ObservedObject var store: ConfigStore
     @ObservedObject var engine: Engine
+    @ObservedObject var updater: Updater
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -105,6 +106,8 @@ struct SettingsView: View {
     /// A label and a button, level with each other.
     private func line<B: View>(_ title: String, @ViewBuilder _ button: () -> B) -> some View { HStack { Text(title); Spacer(); button() } }
 
+    private func look(_ title: String) -> some View { Button(title) { updater.check(asked: true) }.buttonStyle(Pill(kind: .quiet, small: true)) }
+
     private var general: some View {
         Form {
             Section {
@@ -124,6 +127,18 @@ struct SettingsView: View {
                 line("Terminal command") { Button("Install sashctl") { app.installCLI() }.buttonStyle(Pill(kind: .quiet, small: true)) }
                 if let m = app.cliMessage { Text(m).foregroundStyle(.secondary).textSelection(.enabled) }
             } footer: { Text("Edits to the file apply as soon as you save it.") }
+            Section {
+                Toggle("Update Sash by itself", isOn: bool(c.autoUpdate, "options", "auto_update"))
+                switch updater.state {
+                case .idle: line("Sash \(Updater.current)") { look("Check now") }
+                case .checking: line("Checking") { ProgressView().controlSize(.small) }
+                case .newest: line("Sash \(Updater.current) is the newest version") { look("Check again") }
+                case .fetching(let v): line("Getting Sash \(v)") { ProgressView().controlSize(.small) }
+                case .ready(let v): line("Sash \(v) is ready") { Button("Restart Sash") { updater.restart() }.buttonStyle(Pill(small: true)) }
+                case .out(let v): line("Sash \(v) is out") { Button("Open the download page") { NSWorkspace.shared.open(Updater.page(v)) }.buttonStyle(Pill(small: true)) }
+                case .failed(let why): line(why) { look("Try again") }
+                }
+            } header: { Text("Updates") } footer: { Text("Sash looks on GitHub once a day. A new version goes in when Sash quits, or when you restart it here.") }
         }
     }
 
@@ -494,7 +509,7 @@ private struct AboutPane: View {
             VStack(spacing: 10) {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 92, height: 92).accessibilityHidden(true)
                 Heading("Free, for", em: "everyone", size: 44)
-                Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"), open source under the MIT license.\nNo account and no tracking. It only goes online to send your feedback.")
+                Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"), open source under the MIT license.\nNo account and no tracking. It goes online only for updates and your feedback.")
                     .font(.system(size: 14)).lineSpacing(3).multilineTextAlignment(.center)
                 HStack(spacing: 10) {
                     Button { NSWorkspace.shared.open(Brand.repository) } label: { HStack(spacing: 8) { Glyph(.github, size: 17); Text("View on GitHub") } }.buttonStyle(Pill(kind: .light))

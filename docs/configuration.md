@@ -62,6 +62,7 @@ If `XDG_CONFIG_HOME` is set for the app, the file is at `$XDG_CONFIG_HOME/sash/s
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `start_on_launch` | `true` | Start managing windows when Sash opens. |
+| `auto_update` | `true` | Look for a new version on GitHub once a day, and put it in place when Sash quits. |
 | `restore_session` | `true` | Remember column order and widths when Sash restarts, for windows that are still open. |
 | `disable_native_tabs` | `false` | macOS tabs in one window share a column. Set this to `true` to stop Sash grouping them. |
 

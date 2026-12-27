@@ -29,7 +29,15 @@ jobs:
       - name: Unit tests
         run: scripts/test.sh
       - name: Package
-        run: scripts/package.sh
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: scripts/with-key.sh scripts/package.sh
+      # Copies of Sash refuse an update signed with any other key.
+      - name: Check the signature
+        run: |
+          codesign --verify --strict --verbose build/Sash.app
+          codesign -d -r- build/Sash.app 2>/dev/null | grep -i "certificate leaf = H\"$(cat scripts/SIGNING_CERTIFICATE)\""
       - uses: actions/upload-artifact@v7
         with:
           name: Sash
@@ -58,7 +66,7 @@ jobs:
 
             Sash is not notarised, so macOS blocks it the first time. Go to System Settings > Privacy & Security and choose Open Anyway.
 
-            If you are updating, remove Sash from the Accessibility list and add it again.
+            From 1.2.0 on, Sash updates itself. If you are updating from 1.1.1 or earlier, remove Sash from the Accessibility list and add it again, one last time.
         run: |
           gh release create "$GITHUB_REF_NAME" dist/Sash.dmg \
             --repo "$GITHUB_REPOSITORY" \
