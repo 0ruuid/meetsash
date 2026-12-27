@@ -1,4 +1,4 @@
-// Runs the relay on this Mac, for trying the dialogs: `node dev.js`. Without DISCORD_FEEDBACK_WEBHOOK it starts a pretend
+// Runs the feedback server on this Mac, for trying the dialogs: `node server/dev.mjs`. Without DISCORD_FEEDBACK_WEBHOOK it starts a pretend
 // Discord that prints what would have been posted.
 import { createServer } from "node:http";
 
@@ -23,7 +23,7 @@ if (import.meta.main) {
     process.env.DISCORD_FEEDBACK_WEBHOOK = `http://127.0.0.1:${port}/webhook`;
   }
   process.env.ALLOWED_ORIGINS ??= "http://localhost:4173,http://localhost:4174";
-  const { POST, OPTIONS } = await import("./api/feedback.js");
+  const { POST, OPTIONS } = await import("./feedback.mjs");
   const { port } = await serve(r => (r.method === "POST" ? POST : r.method === "OPTIONS" ? OPTIONS : () => new Response(null, { status: 405 }))(r), Number(process.env.PORT ?? 4180));
   console.log(`http://localhost:${port}/api/feedback`);
 }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the feedback window sends, and nothing else. The rules match relay/api/feedback.js.
+/// What the feedback window sends, and nothing else. The rules match web/server/feedback.mjs.
 public struct Feedback {
     public enum Kind: String, CaseIterable { case problem, idea, other }
 

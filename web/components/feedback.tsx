@@ -12,7 +12,7 @@ const KINDS: { id: string; name: string; glyph: GlyphName; asks: string }[] = [
 ];
 interface Picture { id: number; blob: Blob; url: string }
 
-/** Opens the form. A copy of the site without a relay (see relay/README.md) links to GitHub instead. */
+/** Opens the form. A copy of the site without an address for it (see docs/feedback.md) links to GitHub instead. */
 export const FeedbackButton = ({ className, children }: { className?: string; children: React.ReactNode }) =>
   FEEDBACK ? <button type="button" aria-haspopup="dialog" className={className} onClick={() => dispatchEvent(new Event(OPEN))}>{children}</button> : <a href={ISSUES} className={className}>{children}</a>;
 

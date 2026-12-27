@@ -5,7 +5,7 @@
 # Set SASH_SIGN_IDENTITY to a "Developer ID Application: ..." name to sign for other people's Macs. The default is ad hoc.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VERSION=$(cat VERSION); SIGN="${SASH_SIGN_IDENTITY:--}"; FEEDBACK=$(cat relay/ADDRESS); APP=build/Sash.app
+VERSION=$(cat VERSION); SIGN="${SASH_SIGN_IDENTITY:--}"; FEEDBACK=$(cat web/FEEDBACK_ADDRESS); APP=build/Sash.app
 ARCHS="arm64 x86_64"; [ "${1:-}" = "--quick" ] && ARCHS=$(uname -m)
 
 pids=()

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
-import { pretendDiscord } from "./dev.js";
+import { pretendDiscord } from "./dev.mjs";
 
 let got = [], reply, discord, POST, OPTIONS, person = 0;
 const SITE = "https://proxyy587.github.io", png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
@@ -8,7 +8,7 @@ const SITE = "https://proxyy587.github.io", png = new Uint8Array([0x89, 0x50, 0x
 before(async () => {
   discord = await pretendDiscord(m => { got.push(m); return reply?.(); });
   process.env.DISCORD_FEEDBACK_WEBHOOK = `http://127.0.0.1:${discord.port}/webhook`;
-  ({ POST, OPTIONS } = await import("./api/feedback.js"));
+  ({ POST, OPTIONS } = await import("./feedback.mjs"));
 });
 beforeEach(() => { got = []; reply = undefined; person++; });
 after(() => discord.close());
@@ -52,6 +52,7 @@ test("a script that fills in the hidden field is told yes, and nothing is posted
 
 test("only our own site may use it from a browser", async () => {
   assert.equal((await send({ message: "x" }, { origin: "https://else.test" })).status, 403);
+  assert.equal((await send({ message: "x" }, { origin: "https://www.meetsash.site", host: "www.meetsash.site" })).status, 200); got = [];
   const r = await send({ message: "x", about: "Safari" }, { origin: SITE });
   assert.equal(r.headers.get("access-control-allow-origin"), SITE);
   assert.equal(got[0].embeds[0].footer.text, "From the website");

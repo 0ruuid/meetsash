@@ -6,12 +6,12 @@ const { VERCEL, VERCEL_PROJECT_PRODUCTION_URL } = process.env;
 const base = VERCEL ? "" : "/meetsash";
 const origin = VERCEL ? `https://${VERCEL_PROJECT_PRODUCTION_URL ?? "localhost"}` : "https://proxyy587.github.io";
 
-// The app reads the same file, see scripts/package.sh.
-const relay = () => { try { return readFileSync("../relay/ADDRESS", "utf8").trim(); } catch { return ""; } };
-const feedback = process.env.FEEDBACK_URL ?? relay();
+// Vercel takes feedback itself, once it has a webhook. Everywhere else it goes to the address that the app uses too, see docs/feedback.md.
+const feedback = process.env.FEEDBACK_URL ?? (VERCEL ? (process.env.DISCORD_FEEDBACK_WEBHOOK ? "/api/feedback" : "") : readFileSync("FEEDBACK_ADDRESS", "utf8").trim());
 
 const config: NextConfig = {
-  output: "export",
+  output: VERCEL ? undefined : "export",
+  pageExtensions: VERCEL ? ["vercel.ts", "tsx", "ts"] : ["tsx", "ts"],
   basePath: base,
   assetPrefix: base,
   env: { NEXT_PUBLIC_BASE: base, NEXT_PUBLIC_ORIGIN: origin, NEXT_PUBLIC_FEEDBACK: feedback },

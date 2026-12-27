@@ -4,6 +4,7 @@
 
 const KINDS = { problem: ["Problem", 0xf2452d], idea: ["Idea", 0xffb52e], other: ["Something else", 0x4668b8] };
 const MOST = { message: 3500, email: 254, about: 300, pictures: 3, bytes: 4_000_000 };
+/** The copy on GitHub Pages posts here too. The site that runs this may always use it. */
 const SITES = ["https://proxyy587.github.io", ...(process.env.ALLOWED_ORIGINS ?? "").split(",").map(s => s.trim()).filter(Boolean)];
 
 /** The first bytes say what a file really is. Its name and stated type are only claims. */
@@ -27,6 +28,11 @@ const tooMany = who => {
 /** Discord draws [words](address) as a link that hides where it goes. Feedback never needs that. */
 const plain = s => s.replace(/\[/g, "\\[");
 
+const allowed = request => {
+  const from = request.headers.get("origin");
+  return !from || SITES.includes(from) || (URL.canParse(from) && new URL(from).host === request.headers.get("host"));
+};
+
 const answer = (request, status, error) => {
   const from = request.headers.get("origin"), headers = { "cache-control": "no-store", vary: "origin" };
   if (SITES.includes(from)) Object.assign(headers, { "access-control-allow-origin": from, "access-control-allow-methods": "POST", "access-control-max-age": "86400" });
@@ -39,7 +45,7 @@ export async function POST(request) {
   const no = (status, error) => answer(request, status, error);
   const hook = process.env.DISCORD_FEEDBACK_WEBHOOK, from = request.headers.get("origin");
   if (!hook) return no(503, "Feedback is not set up yet.");
-  if (from && !SITES.includes(from)) return no(403, "Feedback cannot be sent from this site.");
+  if (!allowed(request)) return no(403, "Feedback cannot be sent from this site.");
   if (Number(request.headers.get("content-length")) > MOST.bytes + 50_000) return no(413, "The pictures are too large.");
 
   let form;

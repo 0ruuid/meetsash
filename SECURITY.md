@@ -15,7 +15,7 @@ Only the latest release gets fixes.
 This may help you decide what counts as a problem.
 
 - Sash has the Accessibility permission. It uses it to read window positions and titles, and to move, resize and focus windows.
-- It makes one network connection: when you press Send in the feedback window, it posts that form to the relay in [relay/](relay/README.md), which passes it to our Discord and keeps nothing.
+- It makes one network connection: when you press Send in the feedback window, it posts that form to [our website](docs/feedback.md), which passes it to our Discord and keeps nothing.
 - Shortcuts use system hot keys, so Sash does not see your typing. While ⌥ scrolling is on, it sees scroll events. While finger swipes are on, it also sees trackpad gestures.
 - `sashctl` talks to Sash through a socket that only your user account can open. Any program running as you can use it to move windows and read window titles.
 - Any app can open a `sash://` link. Links can only run window actions and turn Sash on or off. They cannot read anything back.

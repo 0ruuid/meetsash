@@ -1,6 +1,6 @@
 name: CI
 
-# Free Macs are often scarce, so only changes to the app ask for one. The relay has its own tests in relay.yml.
+# Free Macs are often scarce, so only changes to the app ask for one. Feedback has its own tests in feedback.yml.
 on:
   push:
     branches: ["**"]

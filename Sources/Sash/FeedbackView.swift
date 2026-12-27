@@ -14,7 +14,7 @@ final class FeedbackDraft: ObservableObject {
     @Published var stage = Stage.writing
     @Published var trouble: String?
 
-    /// The relay that passes messages on, from relay/ADDRESS. Copies built without one send people to GitHub instead.
+    /// Our website, which passes messages on, see docs/feedback.md. The address is from web/FEEDBACK_ADDRESS. Copies built without one send people to GitHub instead.
     static let relay: URL? = {
         #if DEBUG
         if let u = ProcessInfo.processInfo.environment["SASH_FEEDBACK_URL"] { return URL(string: u) }
