@@ -26,7 +26,7 @@
   <a href="docs/cli.md">Command line</a>
 </p>
 
-Your windows sit side by side on one long strip that slides under the screen. Open another window and it lands beside the one you are using. Nothing else shrinks to make room.
+Your windows sit side by side on one long strip that slides under the screen. Open another and it joins the row next to the current one, while the rest keep their size.
 
 <p align="center">
   <a href="https://proxyy587.github.io/meetsash/">
@@ -158,7 +158,7 @@ Bug reports, fixes and ideas are welcome. Start with [CONTRIBUTING.md](CONTRIBUT
 
 ## Thanks
 
-Sash was inspired by scrolling window managers such as [niri](https://github.com/niri-wm/niri) and [PaperWM](https://github.com/paperwm/PaperWM).
+The idea of a scrolling row comes from [PaperWM](https://github.com/paperwm/PaperWM) and [niri](https://github.com/niri-wm/niri). Sash also took some inspiration from [Ribbon](https://meetribbon.app). It is a separate project with its own code.
 
 ## Licence
 

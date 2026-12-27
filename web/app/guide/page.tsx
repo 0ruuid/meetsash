@@ -28,21 +28,21 @@ const PARTS: { id: string; title: string; body: React.ReactNode }[] = [
   </> },
   { id: "first-strip", title: "First strip", body: <>
     <p>When Sash starts, your open windows line up as columns on one long strip. Your screen shows part of it, and the strip slides to show the rest.</p>
-    <p>Open a new window and it lands to the right of the one you are using. Nothing else changes size.</p>
+    <p>A new window opens just right of the current one. The rest move over and stay as wide as they were.</p>
     <Recording clip={clip("hero")} label="windows opening and sliding along the strip" />
   </> },
   { id: "move", title: "Move around", body: <>
     <p>Press <K k="ctrl alt left" /> and <K k="ctrl alt right" /> to go from column to column. Add <K k="shift" /> to move the column itself. <K k="ctrl alt 1" /> to <K k="9" /> jumps straight to one.</p>
     <p>To slide by hand, hold <K k="alt" /> and scroll with two fingers. Clicking a window, the Dock and Command-Tab still work, and the strip follows.</p>
-    <p>Three- and four-finger swipes are off until you choose them in <B>Settings &gt; Gestures</B>. They have not been tested on a real trackpad yet.</p>
+    <p>You can also turn on finger swipes in <B>Settings &gt; Gestures</B>. They start switched off, because nobody has tried them on a real trackpad yet.</p>
   </> },
   { id: "widths", title: "Widths", body: <>
-    <p><K k="ctrl alt r" /> steps through a quarter, a third, half, two thirds, three quarters and full. Add <K k="shift" /> to step back.</p>
+    <p><K k="ctrl alt r" /> goes through six sizes, from a quarter of the screen to all of it. Add <K k="shift" /> to step back.</p>
     <p><K k="ctrl alt f" /> fills the screen, and pressing it again goes back. <K k="ctrl alt b" /> gives every column the same width as this one. You can also drag a window’s edge.</p>
     <Recording clip={clip("widths")} label="a window stepping through its widths" />
   </> },
   { id: "stacks", title: "Stacks and tabs", body: <>
-    <p><K k="ctrl alt s" /> puts a window under the one in the column to its left. <K k="ctrl alt shift s" /> takes it out again.</p>
+    <p><K k="ctrl alt s" /> drops a window under its left neighbour. <K k="ctrl alt shift s" /> takes it out again.</p>
     <p><K k="ctrl alt up" /> and <K k="ctrl alt down" /> move through the stack. Drag the edge between two windows to change their heights, or press <K k="ctrl alt 0" /> to even them out.</p>
     <p><K k="ctrl alt t" /> turns the stack into tabs, so one window shows at a time at full height.</p>
     <Recording clip={clip("stack")} label="two windows sharing a column" />

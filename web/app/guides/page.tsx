@@ -5,14 +5,14 @@ import { Glyph } from "@/components/glyph";
 import { PageHead } from "@/components/page-head";
 import { guidePath, guides } from "@/lib/content";
 
-export const metadata: Metadata = { title: "Guides to window managers on Mac", description: "Short, plain guides to scrolling, tiling and snapping windows on a Mac, and how to get the most from Sash.", alternates: { canonical: `${SITE}/guides` } };
+export const metadata: Metadata = { title: "Guides", description: "Short guides from the people who make Sash: widths, stacks, a row for each job, scripts, and windows that will not behave.", alternates: { canonical: `${SITE}/guides` } };
 
-const GROUPS = [["Learn", "How the different kinds work"], ["Compare", "Which one fits you"], ["Use", "Getting more from Sash"]] as const;
+const GROUPS = [["Use", "Getting comfortable"], ["Learn", "Going further"], ["Compare", "Coming from another app"]] as const;
 
 export default function Guides() {
   return (
     <main id="main" className="shell pt-20 pb-28 md:pt-24">
-      <PageHead title={<>Guides to <em>windows</em></>}>Short answers about windows on a Mac. New to Sash? Start with the <Link href="/guide" className="link">user guide</Link>.</PageHead>
+      <PageHead title={<>Small <em>habits</em></>}>Short reads that make Sash feel easy. For every feature in one place, see the <Link href="/guide" className="link">user guide</Link>.</PageHead>
       <div className="mx-auto mt-14 grid max-w-[980px] gap-14">
         {GROUPS.map(([group, about]) => {
           const list = guides.filter(g => g.group === group);
