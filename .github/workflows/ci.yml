@@ -1,9 +1,13 @@
 name: CI
 
+# Free Macs are often scarce, so only changes to the app ask for one. The relay has its own tests in relay.yml.
 on:
   push:
     branches: ["**"]
+    paths: ["Sources/**", "Tests/**", "Package.swift", "scripts/**", ".github/workflows/ci.yml"]
   pull_request:
+    paths: ["Sources/**", "Tests/**", "Package.swift", "scripts/**", ".github/workflows/ci.yml"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -28,6 +32,3 @@ jobs:
       # scripts/live-test.sh is left out on purpose: it needs Accessibility permission, which CI cannot grant.
       - name: Unit tests
         run: scripts/test.sh
-      - name: Feedback relay tests
-        working-directory: relay
-        run: node --test
