@@ -52,11 +52,15 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var detail: some View {
-        if app.pane == .about { AboutPane() } else {
+        if app.pane == .about { AboutPane(app: app) } else {
             VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Heading(app.pane.rawValue)
-                    Text(app.pane.says).foregroundStyle(.secondary)
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Heading(app.pane.rawValue)
+                        Text(app.pane.says).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button { app.giveFeedback() } label: { HStack(spacing: 7) { Glyph(.chat, size: 16); Text("Feedback") } }.buttonStyle(Pill(kind: .quiet, small: true)).padding(.top, 7)
                 }.padding(EdgeInsets(top: 30, leading: 30, bottom: 6, trailing: 30))
                 preview.clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous)).padding(EdgeInsets(top: 8, leading: 20, bottom: 0, trailing: 20))
                 Group {
@@ -483,17 +487,18 @@ private struct SetupPane: View {
 }
 
 private struct AboutPane: View {
+    var app: AppController
     var body: some View {
         ZStack(alignment: .top) {
             Scenery(cable: 0.66, cabins: "dbfa", scale: 0.5, towers: true, mid: 0.22, front: 0.12, deep: 1.3)
             VStack(spacing: 10) {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 92, height: 92).accessibilityHidden(true)
                 Heading("Free, for", em: "everyone", size: 44)
-                Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"), open source under the MIT license.\nNo account, no tracking, and no network connections.")
+                Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"), open source under the MIT license.\nNo account and no tracking. It only goes online to send your feedback.")
                     .font(.system(size: 14)).lineSpacing(3).multilineTextAlignment(.center)
                 HStack(spacing: 10) {
                     Button { NSWorkspace.shared.open(Brand.repository) } label: { HStack(spacing: 8) { Glyph(.github, size: 17); Text("View on GitHub") } }.buttonStyle(Pill(kind: .light))
-                    Button("Report a problem") { NSWorkspace.shared.open(Brand.repository.appendingPathComponent("issues")) }.buttonStyle(Pill(kind: .clear))
+                    Button { app.giveFeedback() } label: { HStack(spacing: 8) { Glyph(.chat, size: 17, lit: .white); Text("Send feedback") } }.buttonStyle(Pill(kind: .clear))
                 }.padding(.top, 8)
             }.foregroundStyle(.white).padding(.top, 44)
         }

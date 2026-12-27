@@ -89,6 +89,7 @@ public enum Command: Equatable, Hashable, Sendable {
       start | stop | toggle
       board                             open or close the menu-bar board
       settings [pane]                   open Settings, for example: settings shortcuts
+      feedback                          write to us
       list                              print the strips as JSON
       status                            print whether Sash is managing windows
     """

@@ -3,7 +3,7 @@ import SashCore
 
 let words = Array(CommandLine.arguments.dropFirst())
 if words.isEmpty || ["help", "-h", "--help"].contains(words[0]) { print(Command.usage); exit(0) }
-var known = ["list", "status", "board", "settings"]
+var known = ["list", "status", "board", "settings", "feedback"]
 #if DEBUG
 known.append("test")
 #endif

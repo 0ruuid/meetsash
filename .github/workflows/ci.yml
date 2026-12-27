@@ -28,3 +28,6 @@ jobs:
       # scripts/live-test.sh is left out on purpose: it needs Accessibility permission, which CI cannot grant.
       - name: Unit tests
         run: scripts/test.sh
+      - name: Feedback relay tests
+        working-directory: relay
+        run: node --test

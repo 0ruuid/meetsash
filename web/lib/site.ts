@@ -7,5 +7,7 @@ export const SITE = `${ORIGIN}${BASE}`;
 export const REPO = "https://github.com/Proxyy587/meetsash";
 export const RELEASES = `${REPO}/releases`;
 export const ISSUES = `${REPO}/issues`;
+/** The relay that passes feedback on, from relay/ADDRESS. Empty in copies of the site that have none. */
+export const FEEDBACK = process.env.NEXT_PUBLIC_FEEDBACK ?? "";
 export const DOWNLOAD = `${RELEASES}/latest/download/Sash.dmg`;
 export const DOCS = `${REPO}/blob/main/docs`;

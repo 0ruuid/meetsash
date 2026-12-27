@@ -1,6 +1,6 @@
 // The icon set from web/components/glyph.tsx, on the same 24 point grid. Lines and curves only, with absolute positions.
 extension Glyph {
-    enum Name: String { case strip, widths, stack, layouts, slide, open, hand, back, float, keys, touch, board, file, terminal, display, notice, safe, `private`, settings, power, moon, search, download, book, code, check, plus, close, `right`, github }
+    enum Name: String { case strip, widths, stack, layouts, slide, open, hand, back, float, keys, touch, board, file, terminal, display, notice, safe, `private`, settings, power, moon, search, download, book, chat, picture, code, check, plus, close, `right`, github }
 
     static let drawn: [Name: [Part]] = [
         .strip: [.init(.inkLine, "M3.5 6L4.5 6C5.6 6 6.5 6.9 6.5 8L6.5 16C6.5 17.1 5.6 18 4.5 18L3.5 18C2.4 18 1.5 17.1 1.5 16L1.5 8C1.5 6.9 2.4 6 3.5 6Z"), .init(.litFill, "M10.7 5.2L13.3 5.2C14.52 5.2 15.5 6.18 15.5 7.4L15.5 16.6C15.5 17.82 14.52 18.8 13.3 18.8L10.7 18.8C9.48 18.8 8.5 17.82 8.5 16.6L8.5 7.4C8.5 6.18 9.48 5.2 10.7 5.2Z"), .init(.inkLine, "M19.5 6L20.5 6C21.6 6 22.5 6.9 22.5 8L22.5 16C22.5 17.1 21.6 18 20.5 18L19.5 18C18.4 18 17.5 17.1 17.5 16L17.5 8C17.5 6.9 18.4 6 19.5 6Z")],
@@ -27,6 +27,8 @@ extension Glyph {
         .search: [.init(.inkLine, "M4 10.5C4 6.91 6.91 4 10.5 4C14.09 4 17 6.91 17 10.5C17 14.09 14.09 17 10.5 17C6.91 17 4 14.09 4 10.5Z"), .init(.litLine, "M15.5 15.5L20.5 20.5", 2.3)],
         .download: [.init(.inkLine, "M3.5 14.5L3.5 17.3C3.5 19.07 4.93 20.5 6.7 20.5L17.3 20.5C19.07 20.5 20.5 19.07 20.5 17.3L20.5 14.5"), .init(.litLine, "M12 3.5L12 14.5M7.4 10.2L12 14.8L16.6 10.2", 2.2)],
         .book: [.init(.inkLine, "M12 6.4C10 4.9 7.4 4.3 3.9 4.5C3.13 4.5 2.5 5.13 2.5 5.9L2.5 16.6C2.5 17.37 3.13 18 3.9 18C7.4 17.8 10 18.4 12 20C14 18.4 16.6 17.8 20.1 18C20.87 18 21.5 17.37 21.5 16.6L21.5 5.9C21.5 5.13 20.87 4.5 20.1 4.5C16.6 4.3 14 4.9 12 6.4ZM12 6.4L12 20"), .init(.litLine, "M15.2 9.4C16.2 9 17.2 8.8 18.3 8.7M15.2 13C16.2 12.6 17.2 12.4 18.3 12.3", 2.2)],
+        .chat: [.init(.inkLine, "M6.3 3.8L17.7 3.8C19.52 3.8 21 5.28 21 7.1L21 13.7C21 15.52 19.52 17 17.7 17L12.5 17L8 20.6L8 17L6.3 17C4.48 17 3 15.52 3 13.7L3 7.1C3 5.28 4.48 3.8 6.3 3.8ZM15.4 12.9L17.2 12.9"), .init(.litFill, "M8 7.6L13 7.6C13.66 7.6 14.2 8.14 14.2 8.8L14.2 9.6C14.2 10.26 13.66 10.8 13 10.8L8 10.8C7.34 10.8 6.8 10.26 6.8 9.6L6.8 8.8C6.8 8.14 7.34 7.6 8 7.6Z")],
+        .picture: [.init(.inkLine, "M5.5 4.5L18.5 4.5C20.16 4.5 21.5 5.84 21.5 7.5L21.5 16.5C21.5 18.16 20.16 19.5 18.5 19.5L5.5 19.5C3.84 19.5 2.5 18.16 2.5 16.5L2.5 7.5C2.5 5.84 3.84 4.5 5.5 4.5Z"), .init(.inkLine, "M3.4 17.4L8.4 12.3C8.7 11.99 9.12 11.81 9.55 11.81C9.98 11.81 10.4 11.99 10.7 12.3L13.7 15.4L15.2 13.9C15.5 13.59 15.92 13.41 16.35 13.41C16.78 13.41 17.2 13.59 17.5 13.9L20.7 17.2"), .init(.litFill, "M13.9 9C13.9 7.95 14.75 7.1 15.8 7.1C16.85 7.1 17.7 7.95 17.7 9C17.7 10.05 16.85 10.9 15.8 10.9C14.75 10.9 13.9 10.05 13.9 9Z")],
         .code: [.init(.inkLine, "M7.5 7L2.5 12L7.5 17M16.5 7L21.5 12L16.5 17"), .init(.litLine, "M13.6 5L10.4 19", 2.2)],
         .check: [.init(.inkLine, "M4.5 12.5L9.5 17.5L19.5 6.5")],
         .plus: [.init(.inkLine, "M12 4.5L12 19.5M4.5 12L19.5 12")],

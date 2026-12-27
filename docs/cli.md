@@ -36,6 +36,7 @@ Sash must be open for `sashctl` to work.
 | `start`, `stop`, `toggle` | Turn window management on or off |
 | `board` | Open or close the menu-bar board |
 | `settings [pane]` | Open Settings, for example `settings shortcuts` |
+| `feedback` | Open the feedback window |
 | `list` | Print the strips as JSON |
 | `status` | Print `on`, `off`, or that Sash is waiting for permission |
 | `help` | Print the list of commands |

@@ -12,6 +12,8 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     private let server: ControlServer
     private var board: BoardController!
     private var settings: NSWindow?
+    private var feedback: FeedbackWindow?
+    private var draft = FeedbackDraft()
     private var trustTimer: Timer?
     private var watching: Any?
     private var signals: [DispatchSourceSignal] = []
@@ -97,6 +99,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
             greeting = false
             showSettings(Pane.allCases.first { $0.rawValue.lowercased() == name } ?? pane)
             return ""
+        case "feedback": giveFeedback(); return ""
         default:
             guard let c = Command(words: words) else { return "error: unknown command\n" }
             if perform(c) { return "" }
@@ -121,6 +124,7 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         case "boot": return Milestones.report
         case "slow": return engine.slowTicks.joined(separator: "\n") + "\n"
         case "lock": Engine.pretendLocked = w[1] == "on"; engine.lockChanged()
+        case "feedback": giveFeedback(); return feedback?.pretend(Array(w.dropFirst())) ?? "no window\n"
         case "draw": return draw(w)
         default: return "error\n"
         }
@@ -128,21 +132,24 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     private var sketch: NSWindow?
-    /// `draw board|PANE FILE [dark] [untrusted] [greeting] [sample] [tall] [click=X,Y] [scroll=X,Y,DX]`: saves a picture of a view from a window that stays behind all others and
+    /// `draw board|feedback|PANE FILE [dark] [untrusted] [greeting] [sample] [sent] [tall] [click=X,Y] [scroll=X,Y,DX]`: saves a picture of a view from a window that stays behind all others and
     /// never takes focus.
     private func draw(_ w: [String]) -> String {
         guard w.count > 2 else { return "error\n" }
-        let onBoard = w[1] == "board", was = trusted
+        let onBoard = w[1] == "board", onForm = w[1] == "feedback", was = trusted
         greeting = w.contains("greeting")
         if w.contains("untrusted") { trusted = false }
         if w.contains("sample") { engine.pretend() }
-        if !onBoard {
+        let form = FeedbackDraft()
+        if onForm, w.contains("sample") { form.pretend(sent: w.contains("sent")) }
+        if !onBoard && !onForm {
             guard let p = Pane.allCases.first(where: { $0.rawValue.lowercased().replacingOccurrences(of: " ", with: "-") == w[1] }) else { return "error\n" }
             pane = p; refreshChecks()
         }
         let view: NSView = onBoard ? NSHostingView(rootView: BoardView(app: self, engine: engine, close: {}).environment(\.controlActiveState, .key))
+            : onForm ? NSHostingView(rootView: FeedbackView(draft: form, close: {}).environment(\.controlActiveState, .key))
             : NSHostingView(rootView: SettingsView(app: self, store: store, engine: engine).environment(\.controlActiveState, .key))
-        let size = onBoard ? view.fittingSize : NSSize(width: 800, height: w.contains("tall") ? 2300 : 600)
+        let size = onBoard ? view.fittingSize : onForm ? FeedbackView.size : NSSize(width: 800, height: w.contains("tall") ? 2300 : 600)
         let win = NSWindow(contentRect: NSRect(origin: NSPoint(x: 60, y: 60), size: size), styleMask: .borderless, backing: .buffered, defer: false)
         win.isReleasedWhenClosed = false
         win.appearance = NSAppearance(named: w.contains("dark") ? .darkAqua : .aqua)
@@ -239,7 +246,39 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         } catch { cliMessage = "Could not install: \(error.localizedDescription)" }
     }
 
-    // MARK: Settings window
+    // MARK: Windows
+
+    /// Opens the form with whatever was left in it.
+    func giveFeedback() {
+        guard FeedbackDraft.relay != nil else { NSWorkspace.shared.open(Brand.repository.appendingPathComponent("issues")); return }
+        if feedback == nil {
+            if draft.stage == .sent { draft = FeedbackDraft() }
+            feedback = FeedbackWindow(draft)
+            feedback?.delegate = self
+        }
+        bringForward(feedback)
+    }
+
+    private func bringForward(_ w: NSWindow?) {
+        addMenu()
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["SASH_SETTINGS_BEHIND"] != nil { w?.orderBack(nil); return }
+        #endif
+        NSApp.activate()
+        w?.makeKeyAndOrderFront(nil)
+    }
+
+    /// Sash shows no menu bar, but without these items ⌘C, ⌘V and the rest do nothing in its text fields.
+    private func addMenu() {
+        guard NSApp.mainMenu == nil else { return }
+        let bar = NSMenu(), edit = NSMenu(title: "Edit"), window = NSMenu(title: "Window")
+        for (title, action, key) in [("Undo", Selector(("undo:")), "z"), ("Redo", Selector(("redo:")), "Z"), ("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"),
+                                     ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")] { edit.addItem(withTitle: title, action: action, keyEquivalent: key) }
+        window.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        // The first menu is always the app's own.
+        for m in [NSMenu(), edit, window] { let i = NSMenuItem(); i.submenu = m; bar.addItem(i) }
+        NSApp.mainMenu = bar
+    }
 
     func closeSettings() { settings?.close() }
 
@@ -254,17 +293,16 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
             w.isReleasedWhenClosed = false; w.delegate = self
             settings = w
         }
-        #if DEBUG
-        if ProcessInfo.processInfo.environment["SASH_SETTINGS_BEHIND"] != nil { settings?.orderBack(nil); return }
-        #endif
-        NSApp.activate()
-        settings?.makeKeyAndOrderFront(nil)
+        bringForward(settings)
     }
 }
 
 extension AppController: NSWindowDelegate {
-    /// Settings is rarely open, so give its memory back.
-    func windowWillClose(_: Notification) {
-        DispatchQueue.main.async { self.settings?.contentViewController = nil; self.settings = nil; self.greeting = false }
+    /// These windows are rarely open, so give their memory back.
+    func windowWillClose(_ n: Notification) {
+        let closed = n.object as? NSWindow
+        DispatchQueue.main.async {
+            if closed === self.feedback { self.feedback?.contentView = nil; self.feedback = nil; if self.draft.stage == .sent { self.draft = FeedbackDraft() }; return }
+            self.settings?.contentViewController = nil; self.settings = nil; self.greeting = false }
     }
 }

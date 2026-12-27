@@ -52,7 +52,7 @@ Quit any installed copy first. macOS ties the Accessibility permission to the ex
 
 - Put layout logic in `SashCore` with a test. Keep Mac code in `Sash`.
 - Add no dependencies.
-- Sash makes no network connections. Please keep it that way.
+- Sash goes online only to send feedback, when someone presses Send. Please keep it that way.
 - Never wait on another app from the main thread.
 - Write comments for the reason, not the action.
 - In text people see, use short, plain sentences.

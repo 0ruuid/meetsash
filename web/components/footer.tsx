@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { DOWNLOAD, ISSUES, RELEASES, REPO } from "@/lib/site";
+import { DOWNLOAD, RELEASES, REPO } from "@/lib/site";
+import { FeedbackButton } from "./feedback";
 import { Glyph, type GlyphName } from "./glyph";
 import { Stars } from "./descent";
 import { Logo } from "./logo";
@@ -9,7 +10,7 @@ import { Wordmark } from "./wordmark";
 const COLUMNS: { glyph: GlyphName; title: string; links: [string, string][] }[] = [
   { glyph: "strip", title: "Product", links: [["How it works", "/#features"], ["User guide", "/guide"], ["Shortcuts", "/shortcuts"], ["Changelog", "/changelog"]] },
   { glyph: "book", title: "Learn", links: [["All guides", "/guides"], ["Compare apps", "/compare"], ["Your first afternoon", "/guides/first-afternoon"], ["Scripts and links", "/guides/scripts-and-links"]] },
-  { glyph: "code", title: "Project", links: [["GitHub", REPO], ["Releases", RELEASES], ["Get help", ISSUES], ["MIT licence", `${REPO}/blob/main/LICENSE`]] },
+  { glyph: "code", title: "Project", links: [["GitHub", REPO], ["Releases", RELEASES], ["Send feedback", "feedback"], ["MIT licence", `${REPO}/blob/main/LICENSE`]] },
 ];
 
 /** One picture with everything in its sky. Nothing sits below it. */
@@ -32,7 +33,7 @@ export function Footer() {
           {COLUMNS.map(c => (
             <nav key={c.title} aria-label={c.title} className="group">
               <h2 className="flex items-center gap-2 text-[16px] font-semibold text-white"><Glyph name={c.glyph} size={20} className="max-sm:hidden" />{c.title}</h2>
-              <ul className="mt-2.5 text-[16px] leading-snug max-sm:text-[15px]">{c.links.map(([t, h]) => <li key={h}>{h.startsWith("/") ? <Link href={h} className={link}>{t}</Link> : <a href={h} className={link}>{t}</a>}</li>)}</ul>
+              <ul className="mt-2.5 text-[16px] leading-snug max-sm:text-[15px]">{c.links.map(([t, h]) => <li key={h}>{h === "feedback" ? <FeedbackButton className={link}>{t}</FeedbackButton> : h.startsWith("/") ? <Link href={h} className={link}>{t}</Link> : <a href={h} className={link}>{t}</a>}</li>)}</ul>
             </nav>
           ))}
         </div>

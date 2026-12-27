@@ -118,7 +118,8 @@ struct BoardView: View {
                 }
                 .padding(EdgeInsets(top: 14, leading: 18, bottom: 12, trailing: 18))
                 Text(hint.isEmpty ? resting : hint).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
-                    .frame(maxWidth: .infinity).padding(.horizontal, 18).padding(.bottom, 12)
+                    .frame(maxWidth: .infinity).padding(.horizontal, 118)
+                    .overlay(alignment: .trailing) { FeedbackLink { close(); app.giveFeedback() }.padding(.trailing, 18) }.padding(.bottom, 12)
             }
         }
         .background(Color.page)
@@ -294,6 +295,16 @@ private struct Tile<Content: View>: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0; onHint($0 ? label : "") }
         .accessibilityLabel(label).accessibilityHint(chord.map { "Shortcut: \($0.spoken)" } ?? "").accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+private struct FeedbackLink: View {
+    var action: () -> Void
+    @State private var over = false
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) { Glyph(.chat, size: 14); Text("Feedback") }.font(.system(size: 12, weight: .medium)).foregroundStyle(over ? .primary : .secondary).contentShape(Rectangle())
+        }.buttonStyle(.plain).onHover { over = $0 }.accessibilityLabel("Send feedback")
     }
 }
 

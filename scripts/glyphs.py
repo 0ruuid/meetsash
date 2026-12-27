@@ -20,7 +20,7 @@ def dstr(d):
     return ''.join(o)
 def rr(x,y,w,h,r): return f'M{x+r} {y}H{x+w-r}A{r} {r} 0 0 1 {x+w} {y+r}V{y+h-r}A{r} {r} 0 0 1 {x+w-r} {y+h}H{x+r}A{r} {r} 0 0 1 {x} {y+h-r}V{y+r}A{r} {r} 0 0 1 {x+r} {y}Z'
 def el(cx,cy,a,b): return f'M{cx-a} {cy}A{a} {b} 0 0 1 {cx+a} {cy}A{a} {b} 0 0 1 {cx-a} {cy}Z'
-want='open hand strip widths stack layouts slide back float keys touch board file terminal display notice safe settings power moon search book code download check close plus right private github'.split()
+want='open hand strip widths stack layouts slide back float keys touch board file terminal display notice safe settings power moon search book chat picture code download check close plus right private github'.split()
 out=[]
 for m in re.finditer(r'^  (\w+): (.*),$',body,re.M):
     k,v=m.groups()

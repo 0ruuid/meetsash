@@ -109,7 +109,7 @@ Sash is native Swift with no dependencies.
 
 ## Privacy
 
-- Sash makes no network connections. There is no account, no tracking and no update check.
+- Sash goes online only when you press Send in the feedback window. It sends what that window shows: your message, and the pictures, email address and setup line if you include them. There is no account, no tracking and no update check.
 - It needs one permission, Accessibility, to see and move windows. System Integrity Protection stays on.
 - Shortcuts use system hot keys, so your typing never passes through Sash.
 - Window positions and column order are saved on your Mac, so Sash can put things back. Window titles are not saved.

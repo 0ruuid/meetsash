@@ -27,6 +27,7 @@ Each display and Space has one strip: a row of columns, wider than the screen. A
 | `Sash/Gestures.swift` | ⌥ scrolling and finger swipes |
 | `Sash/Overlays.swift` | Focus border, dimming, mini-map and tab bars |
 | `Sash/Board.swift` | The menu-bar board |
+| `Sash/FeedbackView.swift` | The feedback window. It posts to the relay in `relay/`, which passes messages to Discord |
 | `Sash/SettingsView.swift` | The Settings window |
 | `Sash/Brand.swift` | Colours, headings, icons and buttons |
 | `Sash/Scenery.swift` | The painted sky, the cabins and the preview in Settings |
