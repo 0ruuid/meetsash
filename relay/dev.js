@@ -1,4 +1,4 @@
-// Runs the relay on this Mac, for trying the dialogs: `node dev.js`. Without DISCORD_WEBHOOK_URL it starts a pretend
+// Runs the relay on this Mac, for trying the dialogs: `node dev.js`. Without DISCORD_FEEDBACK_WEBHOOK it starts a pretend
 // Discord that prints what would have been posted.
 import { createServer } from "node:http";
 
@@ -18,9 +18,9 @@ export const pretendDiscord = got => serve(async request => {
 });
 
 if (import.meta.main) {
-  if (!process.env.DISCORD_WEBHOOK_URL) {
+  if (!process.env.DISCORD_FEEDBACK_WEBHOOK) {
     const { port } = await pretendDiscord(m => console.log(JSON.stringify(m, null, 2)));
-    process.env.DISCORD_WEBHOOK_URL = `http://127.0.0.1:${port}/webhook`;
+    process.env.DISCORD_FEEDBACK_WEBHOOK = `http://127.0.0.1:${port}/webhook`;
   }
   process.env.ALLOWED_ORIGINS ??= "http://localhost:4173,http://localhost:4174";
   const { POST, OPTIONS } = await import("./api/feedback.js");

@@ -7,7 +7,7 @@ const SITE = "https://proxyy587.github.io", png = new Uint8Array([0x89, 0x50, 0x
 
 before(async () => {
   discord = await pretendDiscord(m => { got.push(m); return reply?.(); });
-  process.env.DISCORD_WEBHOOK_URL = `http://127.0.0.1:${discord.port}/webhook`;
+  process.env.DISCORD_FEEDBACK_WEBHOOK = `http://127.0.0.1:${discord.port}/webhook`;
   ({ POST, OPTIONS } = await import("./api/feedback.js"));
 });
 beforeEach(() => { got = []; reply = undefined; person++; });
@@ -60,9 +60,9 @@ test("only our own site may use it from a browser", async () => {
 });
 
 test("tags the maintainer and nobody else", async () => {
-  process.env.DISCORD_USER_ID = "42";
+  process.env.DISCORD_FEEDBACK_USER_ID = "42";
   await send({ message: "@everyone <@7> hello" });
-  delete process.env.DISCORD_USER_ID;
+  delete process.env.DISCORD_FEEDBACK_USER_ID;
   assert.equal(got[0].content, "<@42>"); assert.deepEqual(got[0].allowed_mentions, { parse: [], users: ["42"] });
 });
 

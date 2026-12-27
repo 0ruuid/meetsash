@@ -1,5 +1,5 @@
 // Takes a feedback form from the app or the website and posts it to Discord. The webhook address stays here, in the
-// DISCORD_WEBHOOK_URL setting, because anyone who has it can post to the channel or delete the webhook.
+// DISCORD_FEEDBACK_WEBHOOK setting, because anyone who has it can post to the channel or delete the webhook.
 // Nothing is stored or logged.
 
 const KINDS = { problem: ["Problem", 0xf2452d], idea: ["Idea", 0xffb52e], other: ["Something else", 0x4668b8] };
@@ -37,7 +37,7 @@ export const OPTIONS = request => answer(request, 204);
 
 export async function POST(request) {
   const no = (status, error) => answer(request, status, error);
-  const hook = process.env.DISCORD_WEBHOOK_URL, from = request.headers.get("origin");
+  const hook = process.env.DISCORD_FEEDBACK_WEBHOOK, from = request.headers.get("origin");
   if (!hook) return no(503, "Feedback is not set up yet.");
   if (from && !SITES.includes(from)) return no(403, "Feedback cannot be sent from this site.");
   if (Number(request.headers.get("content-length")) > MOST.bytes + 50_000) return no(413, "The pictures are too large.");
@@ -67,7 +67,7 @@ export async function POST(request) {
 
   const [title, color] = KINDS[kind], fields = [["Reply to", email], ["Setup", about]].filter(([, v]) => v).map(([name, v]) => ({ name, value: plain(v) }));
   // Only the maintainer is tagged. `parse: []` keeps an @everyone in a message from ringing anyone else's phone.
-  const id = process.env.DISCORD_USER_ID ?? "", who = /^\d+$/.test(id) ? { content: `<@${id}>`, allowed_mentions: { parse: [], users: [id] } } : { allowed_mentions: { parse: [] } };
+  const id = process.env.DISCORD_FEEDBACK_USER_ID ?? "", who = /^\d+$/.test(id) ? { content: `<@${id}>`, allowed_mentions: { parse: [], users: [id] } } : { allowed_mentions: { parse: [] } };
   const payload = { username: "Sash feedback", ...who, embeds: [{ title, color, description: plain(message), fields, footer: { text: from ? "From the website" : "From the app" }, timestamp: new Date().toISOString() }] };
   const post = () => {
     const body = new FormData();
