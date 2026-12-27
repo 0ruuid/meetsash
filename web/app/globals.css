@@ -87,8 +87,6 @@
 /* Cabins that hang still move a little, and a new one rides in along the cable. */
 @keyframes sway { from { rotate: -0.9deg; } to { rotate: 0.9deg; } }
 .sway { animation: sway 3.1s ease-in-out infinite alternate; }
-@keyframes ride { to { transform: translateX(-50%); } }
-.ride { animation: ride 80s linear infinite; &:hover { animation-play-state: paused; } }
 @keyframes arrive { from { transform: translateX(46vw) rotate(5deg); opacity: 0; } 60% { opacity: 1; } }
 .arrive { transform-origin: 50% 0; animation: arrive 0.8s var(--ease-spring) backwards; }
 
@@ -124,6 +122,7 @@ summary::-webkit-details-marker { display: none; }
 .prose p { margin-top: 14px; }
 .prose h3 + p { margin-top: 4px; }
 .prose ol { margin-top: 14px; padding-left: 24px; list-style: decimal; display: grid; gap: 8px; }
+.prose section > div > ul { margin-top: 10px; padding-left: 20px; list-style: disc; display: grid; gap: 8px; }
 .prose li::marker { color: var(--color-quiet); }
 .prose p code { padding: 2px 6px; border-radius: 6px; background: var(--color-tint); color: var(--color-ink); font: 0.86em var(--font-mono); }
 .prose .note { margin-top: 22px; padding: 16px 20px; border-radius: var(--radius-control); background: var(--color-tint); color: var(--color-ink); font-size: 16px; }

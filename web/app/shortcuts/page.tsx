@@ -10,10 +10,10 @@ export const metadata: Metadata = { title: "Shortcuts", description: `All ${ACTI
 export default function Shortcuts() {
   return (
     <main id="main" className="shell pt-12 pb-28 md:pt-14">
-      <div className="relative z-20"><PageHead title={<>Every <em>shortcut</em></>}>{ACTIONS.length} of them, and this Mac acts out each one. Try it.</PageHead></div>
+      <div className="relative z-20"><PageHead title={<>Every <em>shortcut</em></>}>Scroll the list and the Mac acts out all {ACTIONS.length}. Or press the real keys.</PageHead></div>
       <ShortcutBoard />
 
-      <div className="relative z-10 mx-auto mt-10 grid max-w-[980px] gap-6 md:grid-cols-2">
+      <div className="relative z-10 mx-auto mt-16 grid max-w-[980px] gap-6 md:grid-cols-2">
         <section className="rounded-panel bg-white p-8 shadow-panel">
           <h2 className="heading">Short extras</h2>
           <p className="mt-2 text-[16px]">Off by default, because they replace word jumps in text and tab switching in browsers. Turn them on in Settings, under Shortcuts.</p>

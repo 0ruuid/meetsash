@@ -20,7 +20,7 @@ export const Hanger = ({ className = "" }: { className?: string }) => (
 
 const LIGHTS = ["#ff6259", "#ffc130", "#33cc4b"];
 /** A cabin that takes the width it is given. When it is squeezed, so is whoever sits in it. Without a height it fills its box. */
-export const Body = ({ paint, low, rider, tall, squeeze = false, name, tabs, day = false, children }: { paint: string; low: string; rider?: Rider; tall?: number; squeeze?: boolean; name?: string; /** Names of the windows that share this cabin as tabs. */ tabs?: string[]; day?: boolean; /** Shown in the window in place of a passenger. */ children?: React.ReactNode }) => (
+export const Body = ({ paint, low, rider, tall, squeeze = false, name, tabs, day = false }: { paint: string; low: string; rider?: Rider; tall?: number; squeeze?: boolean; name?: string; /** Names of the windows that share this cabin as tabs. */ tabs?: string[]; day?: boolean; }) => (
   <span className={`relative block ${tall ? "-mt-0.5" : "h-full"}`} style={tall ? { height: tall } : undefined}>
     <span className="absolute inset-0 flex flex-col overflow-hidden rounded-[15px_15px_24px_24px] border-[3px] border-[#2a2140]" style={{ background: low }}>
       <span className="relative flex h-[23px] shrink-0 items-center gap-[3.5px] overflow-hidden border-b-2 border-[#2a2140]/70 pl-2 shadow-[inset_0_2px_0_rgb(255_255_255/.25)]" style={{ background: paint }}>
@@ -31,7 +31,6 @@ export const Body = ({ paint, low, rider, tall, squeeze = false, name, tabs, day
       <span className={`block min-h-0 grow p-[8px] ${day ? "bg-[#fdf6e6]" : "bg-[#a98aa6]"}`}>
         <span className={`relative grid h-full place-items-center overflow-hidden rounded-[8px] border-[2.4px] border-[#2a2140] bg-linear-to-b ${day ? "from-[#4c78c9] via-[#8db6ea] via-65% to-[#d4e5f8]" : "from-[#ffb65c] via-[#ffd98e] via-60% to-[#ffefc2]"}`}>
           {rider && <svg viewBox="-24 -40 48 40" preserveAspectRatio={squeeze ? "none" : "xMidYMax meet"} className="absolute inset-x-[8%] bottom-0 h-[86%] w-[84%]" style={{ fill: day ? "#3a4a86" : "#7a3b2e", "--hair": day ? "#2c355f" : "#5e2b25" } as React.CSSProperties}>{RIDERS[rider]}</svg>}
-          {children}
           <span className="absolute inset-0 bg-[linear-gradient(115deg,transparent_38%,rgb(255_255_255/.22)_38%_50%,transparent_50%)]" />
         </span>
       </span>
