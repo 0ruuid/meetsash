@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import type { App } from "@/content/types";
 import { date } from "@/lib/date";
 
-const KINDS = [["all", "All"], ["scrolling", "Scrolling"], ["tiling", "Tiling"], ["snapping", "Snapping"]] as const;
 type Sort = "name" | "price" | "stars" | "date";
 const SORTS: [Sort, string][] = [["name", "Name"], ["price", "Price"], ["stars", "GitHub stars"], ["date", "Latest release"]];
 
@@ -17,26 +16,22 @@ const facts = (a: App) => ([
   ["Latest release", a.release && `${a.release}${a.releaseDate ? `, ${date(a.releaseDate)}` : ""}`], ["GitHub stars", a.stars ? a.stars.toLocaleString("en-GB") : undefined],
 ] as [string, string | undefined][]).filter(([, v]) => v);
 
-export function CompareList({ apps }: { apps: App[] }) {
-  const [kind, setKind] = useState<string>("all"), [free, setFree] = useState(false), [sort, setSort] = useState<Sort | "">(""), [down, setDown] = useState(false);
+export function CompareList({ apps, reset }: { apps: App[]; reset: () => void }) {
+  const [sort, setSort] = useState<Sort | "">(""), [down, setDown] = useState(false);
 
   const list = useMemo(() => {
-    const some = apps.filter(a => (kind === "all" || a.model.includes(kind)) && (!free || a.free));
+    const some = apps;
     if (!sort) return some;
     const by = { name: (a: App, b: App) => a.name.localeCompare(b.name), price: (a: App, b: App) => cost(a) - cost(b), stars: (a: App, b: App) => (a.stars ?? 0) - (b.stars ?? 0), date: (a: App, b: App) => (a.releaseDate ?? "").localeCompare(b.releaseDate ?? "") }[sort];
     const known = { name: () => true, price: () => true, stars: (a: App) => a.stars !== undefined, date: (a: App) => !!a.releaseDate }[sort];
     // Apps without the fact stay at the end, whichever way you sort.
     return [...some.filter(known).sort((a, b) => (down ? -by(a, b) : by(a, b)) || a.name.localeCompare(b.name)), ...some.filter(a => !known(a))];
-  }, [apps, kind, free, sort, down]);
+  }, [apps, sort, down]);
   const choose = (s: Sort | "") => { setSort(s); setDown(s === "stars" || s === "date"); };
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
-        <div role="group" aria-label="Kind of window manager" className="flex flex-wrap justify-center gap-1.5">
-          {KINDS.map(([id, name]) => <button key={id} type="button" aria-pressed={kind === id} onClick={() => setKind(id)} className="chip max-sm:px-3.5">{name}</button>)}
-        </div>
-        <label className="flex h-10 cursor-pointer items-center gap-2 text-[15px] font-medium text-ink"><input type="checkbox" checked={free} onChange={e => setFree(e.target.checked)} className="size-4.5 accent-deep" />Free only</label>
+      <div className="mt-6 flex justify-center">
         <div className="flex items-center gap-1.5">
           <label htmlFor="sort" className="mr-1 text-[15px]">Sort by</label>
           <span className="relative">
@@ -74,7 +69,7 @@ export function CompareList({ apps }: { apps: App[] }) {
           </li>
         ))}
       </ul>
-      {!list.length && <p className="py-14 text-center text-ink">No app fits both filters. <button type="button" className="link" onClick={() => { setKind("all"); setFree(false); }}>Show them all</button></p>}
+      {!list.length && <p className="py-14 text-center text-ink">No app fits both filters. <button type="button" className="link" onClick={reset}>Show them all</button></p>}
     </>
   );
 }

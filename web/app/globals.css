@@ -84,6 +84,14 @@
 [data-in] .rise { translate: none; opacity: 1; }
 [data-in] .strung { clip-path: inset(0); }
 
+/* Cabins that hang still move a little, and a new one rides in along the cable. */
+@keyframes sway { from { rotate: -0.9deg; } to { rotate: 0.9deg; } }
+.sway { animation: sway 3.1s ease-in-out infinite alternate; }
+@keyframes ride { to { transform: translateX(-50%); } }
+.ride { animation: ride 80s linear infinite; &:hover { animation-play-state: paused; } }
+@keyframes arrive { from { transform: translateX(46vw) rotate(5deg); opacity: 0; } 60% { opacity: 1; } }
+.arrive { transform-origin: 50% 0; animation: arrive 0.8s var(--ease-spring) backwards; }
+
 @keyframes twinkle { 50% { opacity: 0.1; } }
 .twinkle { animation: twinkle 5s ease-in-out infinite; }
 
