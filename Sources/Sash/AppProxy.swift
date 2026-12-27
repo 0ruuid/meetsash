@@ -34,6 +34,8 @@ final class AppProxy {
     private struct Write { var frame: Rect; var resize: Bool }
     private var lock = os_unfair_lock_s()
     private var mailbox: [WindowID: Write] = [:]
+    private var mailedAt = 0.0
+    private var lastResize = 1.0
     private var draining = false
     private var drainBegan = 0.0
     private var headStart = 0.0
@@ -206,6 +208,7 @@ final class AppProxy {
     /// `wait` delays the write by a few milliseconds, to pick its moment between two screen refreshes.
     func post(_ id: WindowID, _ frame: Rect, resize: Bool, wait: Double = 0) {
         os_unfair_lock_lock(&lock)
+        if mailbox.isEmpty { mailedAt = CACurrentMediaTime() }
         mailbox[id] = Write(frame: frame, resize: resize || mailbox[id]?.resize == true)
         let start = !draining
         if start { draining = true; drainBegan = CACurrentMediaTime(); headStart = wait }
@@ -213,10 +216,27 @@ final class AppProxy {
         if start { queue.async { [weak self] in self?.drain() } }
     }
 
-    /// How long the frames sent so far have been waiting on this app, or 0 once it has caught up.
-    var backlog: Double {
+    /// How long the newest frames have been waiting for the app to finish the ones before, or 0 once it has started on them.
+    var waiting: Double {
         os_unfair_lock_lock(&lock); defer { os_unfair_lock_unlock(&lock) }
-        return draining ? CACurrentMediaTime() - drainBegan : 0
+        return mailbox.isEmpty ? 0 : CACurrentMediaTime() - mailedAt
+    }
+
+    /// Every frame sent so far has been applied.
+    var caughtUp: Bool {
+        os_unfair_lock_lock(&lock); defer { os_unfair_lock_unlock(&lock) }
+        return !draining
+    }
+
+    /// The last resize fitted between two screen refreshes, so the app can keep up with one on every step.
+    var resizesQuickly: Bool {
+        os_unfair_lock_lock(&lock); defer { os_unfair_lock_unlock(&lock) }
+        return lastResize < 0.012
+    }
+
+    private func hasNewer(_ id: WindowID) -> Bool {
+        os_unfair_lock_lock(&lock); defer { os_unfair_lock_unlock(&lock) }
+        return mailbox[id] != nil
     }
 
     private func drain() {
@@ -240,7 +260,11 @@ final class AppProxy {
                 #endif
                 if w.resize {
                     // macOS trims a size that would not fit where the window currently is, so move it first.
-                    e.setOrigin(w.frame); e.setSize(w.frame); e.setOrigin(w.frame)
+                    let asked = CACurrentMediaTime()
+                    e.setOrigin(w.frame); e.setSize(w.frame)
+                    os_unfair_lock_lock(&lock); lastResize = CACurrentMediaTime() - asked; os_unfair_lock_unlock(&lock)
+                    // A slow resize leaves this place out of date. Going back to it would look like a stumble.
+                    if !hasNewer(id) { e.setOrigin(w.frame) }
                 } else { e.setOrigin(w.frame) }
             }
         }

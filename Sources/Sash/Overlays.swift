@@ -98,13 +98,14 @@ final class MiniMap {
 
     func show(columns: [[ColumnIcon]], focused: WindowID?, on display: Rect, hold: Bool) {
         guard columns.count > 1 else { return hideNow() }
-        view.columns = columns; view.focused = focused
+        // A swipe asks many times a second, and drawing takes time away from moving windows.
+        if view.focused != focused || view.columns.map({ $0.map(\.id) }) != columns.map({ $0.map(\.id) }) {
+            view.columns = columns; view.focused = focused; view.needsDisplay = true
+        }
         let s = view.fittingSize
         let f = Flip.ns(Rect((display.midX - s.width / 2).rounded(), display.maxY - s.height - 14, s.width, s.height))
         if panel.frame != f { panel.setFrame(f, display: false) }
-        view.needsDisplay = true
-        panel.animator().alphaValue = 1
-        panel.alphaValue = 1
+        if panel.alphaValue != 1 { panel.animator().alphaValue = 1; panel.alphaValue = 1 }
         if !panel.isVisible { panel.orderFrontRegardless() }
         hideTimer?.invalidate()
         guard !hold else { return }

@@ -47,6 +47,8 @@ Each display and Space has one strip: a row of columns, wider than the screen. A
 
 Accessibility calls wait for the other app to answer. So each app has its own queue, and a mailbox that keeps only the newest frame for each window. A slow app skips steps. It does not hold up the others.
 
+To keep neighbours together, each step waits for every app to start on the last one, but for 30 milliseconds at most. After that the row moves on, and the slow app follows at its own speed. Nobody waits for an app that is laying out a new size.
+
 Some apps refuse to go below a certain width. Sash remembers that width and gives the column the room it needs.
 
 ## Off-screen windows

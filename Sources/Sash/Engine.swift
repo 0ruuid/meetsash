@@ -17,6 +17,8 @@ final class ManagedWindow {
     var written: Rect?
     var retries = 0
     var sizeRetries = 0
+    /// Last given a size that reached past the screen's edge, which macOS cuts off there.
+    var trimmed = false
     /// Slot to return to after being minimized, hidden or full screen.
     var returnIndex: Int?
     var returnWidth: ColumnWidth?
@@ -77,20 +79,19 @@ final class Engine: NSObject, ObservableObject {
 
     private var ticker: CADisplayLink?
     private var lastTick = 0.0
-    /// Apps with a visible window in motion. The next step waits for all of them, so neighbours never drift apart.
+    /// Apps with a visible window in motion. The next step waits until each has started on the last one, so neighbours stay together.
     private var pace: [pid_t: AppProxy] = [:]
-    /// Apps that fell too far behind to wait for, until they catch up.
+    /// Apps that are too busy to wait for, until they catch up. Everyone else moves on, and they follow at their own speed.
+    private var excused = Set<pid_t>()
     /// Windows Sash has moved at least once.
     private var touched = Set<WindowID>()
-    private var excused = Set<pid_t>()
-    private var focusedAt = 0.0
     /// Moves sent right at a screen refresh land on either side of it at random, which leaves neighbours one refresh
     /// apart. Sent half a refresh later, they show up together.
     private var beat = 0.0
     /// Focus waiting for the row to come to rest.
     private var heldFocus: (id: WindowID, ticket: Int, since: Double)?
-    /// Long enough to cover the freeze many apps have while focus changes hands: pausing together looks calmer than coming apart.
-    private static let patience = 0.15, patienceWhileFocusing = 0.35
+    /// Under two refreshes at 60 Hz. One busy app must never hold the whole row still for longer than an eye would miss.
+    private static let patience = 0.03
     /// Original frames outlive the window records, which can be dropped and found again.
     private var originals: [WindowID: Session.Original] = [:]
     private var tickerDisplay = ""
@@ -660,7 +661,6 @@ final class Engine: NSObject, ObservableObject {
         heldFocus = nil
         guard focusTicket == ticket, let w = windows[id] else { return }
         focusTarget = (id, now + 0.45)
-        focusedAt = now
         w.app.focus(id) { [weak self] in self?.focusTicket == ticket }
         confirmFocus(id, ticket, tries: 3)
         syncFocus(after: 0.5)
@@ -942,8 +942,8 @@ final class Engine: NSObject, ObservableObject {
             if t > 0.004 { slowTicks.append(String(format: "%.1fms: strips %.1f border %.1f finish %.1f", t * 1000, (stepped - began) * 1000, (bordered - stepped) * 1000, (now - bordered) * 1000)) } }
         #endif
         guard everyoneArrived() else { return }
-        // After a stall, carry on from where things are instead of leaping ahead.
-        let dt = lastTick == 0 ? link.duration : min(link.timestamp - lastTick, max(0.025, link.duration * 1.5))
+        // A skipped step is made up for in the next one, so a slide never turns into slow motion. Only a real stall is not.
+        let dt = lastTick == 0 ? link.duration : min(link.timestamp - lastTick, 0.05)
         lastTick = link.timestamp
         beat = min(link.duration / 2, 0.010)
         var busy = false
@@ -969,10 +969,10 @@ final class Engine: NSObject, ObservableObject {
 
     private func everyoneArrived() -> Bool {
         var arrived = true
-        let patience = now - focusedAt < 0.5 ? Self.patienceWhileFocusing : Self.patience
         for (pid, app) in pace {
-            let late = app.backlog
-            if late == 0 { excused.remove(pid) } else if late > patience { excused.insert(pid) } else if !excused.contains(pid) { arrived = false }
+            if excused.contains(pid) { if app.caughtUp { excused.remove(pid) }; continue }
+            let late = app.waiting
+            if late > Self.patience { excused.insert(pid) } else if late > 0 { arrived = false }
         }
         if arrived { pace.removeAll(keepingCapacity: true) }
         return arrived
@@ -999,13 +999,17 @@ final class Engine: NSObject, ObservableObject {
             guard id != handled, f != w.written else { continue }
             touched.insert(id)
             if p.visible { pace[w.app.pid] = w.app }
-            let resize = w.written.map { $0.w != f.w || $0.h != f.h } ?? true
+            var resize = w.written.map { $0.w != f.w || $0.h != f.h } ?? true
+            let fits = f.maxX <= d.full.maxX && f.maxY <= d.full.maxY
+            // Let a trimmed window grow as it comes into view, or once when all of it fits if its app is slow at that.
+            if w.trimmed, p.visible, !resize, fits || w.app.resizesQuickly { resize = true }
             if resize, !p.visible, let old = w.written {
                 // Off-screen windows can wait: size them when they are next in view.
                 guard old.x != f.x || old.y != f.y else { continue }
                 w.app.post(id, f, resize: false); w.written = Rect(f.x, f.y, old.w, old.h)
             } else {
-                if resize { w.sizeRetries = 0 }
+                // Laying out a new size is the slowest thing an app does, so nobody waits for it.
+                if resize { w.sizeRetries = 0; w.trimmed = !fits; excused.insert(w.app.pid) }
                 w.app.post(id, f, resize: resize, wait: beat); w.written = f
             }
         }
@@ -1035,7 +1039,7 @@ final class Engine: NSObject, ObservableObject {
             if f.w > sent.w + 2, s.strip.grid == nil, s.strip.learnMinimum(w.id, width: f.w) {
                 w.written = f
                 self.change(key) { _ in }
-            } else if (abs(f.h - sent.h) > 2 || abs(f.w - sent.w) > 2) && w.sizeRetries < 3 {
+            } else if (abs(f.h - sent.h) > 2 || abs(f.w - sent.w) > 2) && w.sizeRetries < 3 && !w.trimmed {
                 w.sizeRetries += 1
                 w.app.post(w.id, sent, resize: true); self.verifySoon()
             } else if abs(f.x - sent.x) > 3 || abs(f.y - sent.y) > 3 {

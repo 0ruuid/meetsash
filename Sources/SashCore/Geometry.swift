@@ -39,13 +39,13 @@ public struct Spring: Sendable {
 
     public mutating func jump(to v: Double) { value = v; target = v; velocity = 0; acceleration = 0; plan = .off }
 
-    /// Heads for a new target with a gentle start and stop, carrying on smoothly from any motion under way.
+    /// Heads for a new target with a prompt start and a soft stop, carrying on smoothly from any motion under way.
     public mutating func glide(to t: Double) { target = t; plan = .planned }
 
     /// Lets go at a speed, as a finger does. The spring then brings it to rest.
     public mutating func fling(to t: Double, velocity v: Double) { target = t; velocity = v; acceleration = 0; plan = .off }
 
-    /// Follows the least jerky path that ends at rest on the target when the time is up.
+    /// Follows the smoothest path that ends at rest on the target when the time is up.
     private mutating func follow(_ dt: Double, left: Double) {
         guard dt < left - 1e-6 else { return jump(to: target) }
         let s = dt / left, e = value - target, v = velocity * left, a = acceleration * left * left
@@ -61,7 +61,10 @@ public struct Spring: Sendable {
     public mutating func step(dt: Double, duration: Double) -> Double {
         guard duration > 0.01 else { jump(to: target); return value }
         switch plan {
-        case .planned: follow(dt, left: duration); return value
+        case .planned:
+            // From rest, get going at once: a quarter of the way in the first fifth of the time. Easing in feels like lag.
+            if abs(velocity) < 1 { acceleration = 20 * (target - value) / (duration * duration) }
+            follow(dt, left: duration); return value
         case .left(let t): follow(dt, left: t); return value
         case .off: break
         }

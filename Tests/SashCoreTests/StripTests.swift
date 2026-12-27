@@ -257,19 +257,20 @@ private func strip(_ n: Int, ratio: Double = 0.5, _ edit: (inout LayoutOptions) 
         }
     }
 
-    @Test func glideStartsGentlyAndEndsOnTime() {
+    @Test func glideStartsAtOnceAndEndsSoftlyOnTime() {
         for hz in [30.0, 60, 120] {
             var s = Spring(0); s.glide(to: 1000)
-            var t = 0.0, last = 0.0, biggest = 0.0, first = 0.0
+            var t = 0.0, last = 0.0, biggest = 0.0, early = 0.0
             while !s.isSettled && t < 2 {
                 s.step(dt: 1 / hz, duration: 0.3); t += 1 / hz
-                if first == 0 { first = s.value }
+                if t < 0.0601 { early = s.value }
                 #expect(s.value >= last - 1e-6 && s.value <= 1000 + 1e-6)
                 biggest = max(biggest, s.value - last); last = s.value
             }
             #expect(s.value == 1000 && t < 0.3 + 1.5 / hz)
-            // Peak speed of the least jerky path is 1.875 times the average, and the first step is a small one.
-            #expect(biggest <= 1000 / 0.3 / hz * 1.9 && first < biggest * 0.6)
+            // Well on its way within a fifth of the time, without ever going much faster than twice the average.
+            if hz > 30 { #expect(early > 150) }
+            #expect(biggest <= 1000 / 0.3 / hz * 2.15)
         }
     }
 
