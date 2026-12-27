@@ -18,6 +18,7 @@ xcuserdata/
 *.log
 .env
 .env.*
+!.env.example
 
 # Website
 web/node_modules/

@@ -8,7 +8,7 @@ It is one small function for [Vercel](https://vercel.com), with no dependencies.
 
 1. In Discord, open the channel's settings, then **Integrations > Webhooks > New Webhook**, and copy its URL.
 2. In Vercel, import this repository as a new project. Set **Root Directory** to `relay` and **Framework Preset** to Other.
-3. Add an environment variable called `DISCORD_WEBHOOK_URL` and paste the URL. To be tagged on each message, add `DISCORD_USER_ID` with your Discord user ID. Then deploy.
+3. Add an environment variable called `DISCORD_WEBHOOK_URL` and paste the URL. To be tagged on each message, add `DISCORD_USER_ID` with your Discord user ID. Then deploy. [.env.example](.env.example) lists every setting.
 4. Put the public address in `relay/ADDRESS`, for example `https://your-project.vercel.app/api/feedback`. The app and the website both read that file when they are built. While it is empty, their feedback buttons open GitHub issues.
 
 If the website runs anywhere other than `proxyy587.github.io`, add its origin to `ALLOWED_ORIGINS`, separated by commas.
