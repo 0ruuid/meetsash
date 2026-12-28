@@ -14,7 +14,7 @@ export const releases: Release[] = [
       { icon: "display", text: "**More than one display.** Go to the next display with ⌃⌥ G, or drag windows across. Unplug a display and plug it back in, and its row comes back as it was." },
     ],
     improved: [
-      { icon: "keys", text: "**Type sooner.** In apps that answer quickly, the next window takes your typing right after the shortcut, not after the slide. [See the numbers](https://github.com/Proxyy587/meetsash/blob/main/docs/benchmarks.md)." },
+      { icon: "keys", text: "**Type sooner.** In apps that answer quickly, the next window takes your typing right after the shortcut, not after the slide. [See the numbers](/benchmarks)." },
       { icon: "check", text: "**Quieter on screen.** The mini-map, tabs and layouts now sit on plain frosted glass, in light and dark." },
     ],
     fixed: [

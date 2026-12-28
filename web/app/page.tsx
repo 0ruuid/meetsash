@@ -8,6 +8,7 @@ import { Glyph } from "@/components/glyph";
 import { Install } from "@/components/install";
 import { OneMore } from "@/components/one-more";
 import { Ropeway } from "@/components/ropeway";
+import { Speed } from "@/components/speed";
 import { Story } from "@/components/story";
 import { WhatsNew } from "@/components/whats-new";
 import { apps, releases } from "@/lib/content";
@@ -47,6 +48,13 @@ export default function Home() {
       <section data-nav="compare" className="section overflow-x-clip text-center">
         <OneMore />
         <p className="mx-auto mt-12 max-w-[min(56ch,100%-40px)] text-balance">Other apps slide too. <Link href="/compare" className="link">Compare all {apps.length} apps</Link>, with a source for every fact.</p>
+      </section>
+
+      <section id="speed" className="section overflow-x-clip pt-4! text-center">
+        <h2 className="title-section">Switch windows. Type <em>right away.</em></h2>
+        <p className="lead mx-auto mt-4 mb-10 max-w-[min(52ch,100%-40px)]">The next window now takes your typing at once. It used to wait until the row had stopped.</p>
+        <Speed />
+        <p className="mt-9"><Link href="/benchmarks" className="link">See every number</Link></p>
       </section>
 
       <section data-nav="install" className="section overflow-x-clip pt-4! text-center">

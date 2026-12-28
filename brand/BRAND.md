@@ -40,6 +40,7 @@ On a Vermilion button, White is 3.71 (large only) and Ink is 5.01. For small whi
 | `icon.svg`, `icon-1024.png`, `icon-512.png` | The app icon |
 | `favicon.svg` | Browser tabs, 16 to 48 px |
 | `social.png` | GitHub and link previews, 1280 x 640 |
+| `poster/benchmarks.png` | Posts about speed, 3200 x 1800. Drawn by `poster/make.mjs` |
 
 - **Clear space:** keep the width of one red pane free on every side of the logo. Around the icon, one tenth of its width.
 - **Smallest size:** logo 20 px high, mark 16 px, icon 16 px.

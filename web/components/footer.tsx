@@ -8,7 +8,7 @@ import { Ropeway } from "./ropeway";
 import { Wordmark } from "./wordmark";
 
 const COLUMNS: { glyph: GlyphName; title: string; links: [string, string][] }[] = [
-  { glyph: "strip", title: "Product", links: [["How it works", "/#features"], ["User guide", "/guide"], ["Shortcuts", "/shortcuts"], ["Changelog", "/changelog"]] },
+  { glyph: "strip", title: "Product", links: [["How it works", "/#features"], ["User guide", "/guide"], ["Shortcuts", "/shortcuts"], ["Changelog", "/changelog"], ["Benchmarks", "/benchmarks"]] },
   { glyph: "book", title: "Learn", links: [["All guides", "/guides"], ["Compare apps", "/compare"], ["Your first afternoon", "/guides/first-afternoon"], ["Scripts and links", "/guides/scripts-and-links"]] },
   { glyph: "code", title: "Project", links: [["GitHub", REPO], ["Releases", RELEASES], ["Send feedback", "feedback"], ["MIT licence", `${REPO}/blob/main/LICENSE`]] },
 ];

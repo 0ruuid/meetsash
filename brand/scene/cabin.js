@@ -34,7 +34,7 @@ export function cabin(w,paint,{riders=[],night=false,seed=1,title=""}={}){
  <path d="${body(x,y,w)}" fill="none" stroke="${INK}" stroke-width="3.4" stroke-linejoin="round"/>
  <path d="M${x+20} ${y+BODY+1}h${w-40}v3.5a6 6 0 0 1-6 6h-${w-52}a6 6 0 0 1-6-6z" fill="#4A4C73" stroke="${INK}" stroke-width="2.6"/></svg>`}}
 const body=(x,y,w)=>`M${x+20} ${y}H${x+w-20}Q${x+w-3} ${y} ${x+w-1} ${y+18}L${x+w} ${y+96}Q${x+w-1} ${y+BODY-4} ${x+w-24} ${y+BODY}H${x+24}Q${x+1} ${y+BODY-4} ${x} ${y+96}L${x+1} ${y+18}Q${x+3} ${y} ${x+20} ${y}z`;
-function person(x,y,k,night){const s=night?"#7A3B2E":"#3B4C86";
+export function person(x,y,k,night){const s=night?"#7A3B2E":"#3B4C86";
  if(k==="cat")return `<g transform="translate(${x} ${y})" fill="${night?"#5E2B25":"#2C355F"}"><path d="M-9 2C-10 -9 -8 -14 -6 -16L-7 -25L-2.5 -21.5H2.5L7 -25L6 -16C8 -14 10 -9 9 2z"/><path d="M8 0q9 -4 7 -14" fill="none" stroke="${night?"#5E2B25":"#2C355F"}" stroke-width="3" stroke-linecap="round"/></g>`;
  if(k==="hat")return `<g transform="translate(${x} ${y})" fill="${s}"><path d="M-15 2C-15 -12 -9 -16 0 -16S15 -12 15 2z"/><circle cy="-23" r="8.5"/><path d="M-13 -27h26v3h-26zM-8 -28q0 -10 8 -10t8 10z" fill="#E05A3E"/></g>`;
  if(k==="kid")return `<g transform="translate(${x} ${y})" fill="${s}"><path d="M-10 2C-10 -7 -6 -10 0 -10S10 -7 10 2z"/><circle cy="-16" r="7.2"/><path d="M4 -22q7 -1 8 6l-4 -1z"/></g>`;
