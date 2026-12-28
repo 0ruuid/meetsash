@@ -248,7 +248,7 @@ private final class StationView: NSView {
                 (i == 2 ? Brand.vermilion : quiet.withAlphaComponent(0.45)).setFill()
                 NSBezierPath(roundedRect: NSRect(x: b.minX + c.x * (b.width + s), y: b.maxY + s - c.maxY * (b.height + s), width: c.w * (b.width + s) - s, height: c.h * (b.height + s) - s), xRadius: 1.5, yRadius: 1.5).fill()
             }
-            ("Layouts" as NSString).draw(at: NSPoint(x: 37, y: 6.5), withAttributes: [.font: NSFont.systemFont(ofSize: 12.5, weight: .medium), .foregroundColor: quiet])
+            (L10n.text("Layouts") as NSString).draw(at: NSPoint(x: 37, y: 6.5), withAttributes: [.font: NSFont.systemFont(ofSize: 12.5, weight: .medium), .foregroundColor: quiet])
             return
         }
         for g in shapes {
@@ -260,6 +260,6 @@ private final class StationView: NSView {
         }
         guard called else { return }
         let p = NSMutableParagraphStyle(); p.alignment = .center
-        ("Arrows to choose, Return to place" as NSString).draw(in: NSRect(x: 0, y: 11, width: bounds.width, height: 16), withAttributes: [.font: NSFont.systemFont(ofSize: 11.5), .foregroundColor: quiet.withAlphaComponent(0.7), .paragraphStyle: p])
+        (L10n.text("Arrows to choose, Return to place") as NSString).draw(in: NSRect(x: 0, y: 11, width: bounds.width, height: 16), withAttributes: [.font: NSFont.systemFont(ofSize: 11.5), .foregroundColor: quiet.withAlphaComponent(0.7), .paragraphStyle: p])
     }
 }

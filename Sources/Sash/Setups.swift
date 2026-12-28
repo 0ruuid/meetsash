@@ -7,7 +7,25 @@ final class Setups: ObservableObject {
     @Published private(set) var list: [Setup] = []
     /// The one being opened, while its apps start.
     @Published private(set) var opening: String?
-    @Published private(set) var trouble: String?
+    private enum Failure { case unreadable, save(String) }
+    @Published private var failure: Failure?
+
+    /// The control socket retains its original English replies.
+    var trouble: String? {
+        switch failure {
+        case .unreadable: "Could not read setups.json. Fix it or remove it, and Sash will not touch it until then."
+        case .save(let reason): "Could not save: \(reason)"
+        case nil: nil
+        }
+    }
+
+    var displayTrouble: String? {
+        switch failure {
+        case .unreadable: L10n.text("Could not read setups.json. Fix it or remove it, and Sash will not touch it until then.")
+        case .save(let reason): L10n.text("Could not save: %@", reason)
+        case nil: nil
+        }
+    }
     private let url: URL
     private let engine: Engine
     private var timer: Timer?
@@ -16,10 +34,10 @@ final class Setups: ObservableObject {
 
     /// Picks up edits made to the file by hand.
     func reload() {
-        guard let d = try? Data(contentsOf: url) else { if !list.isEmpty { list = [] }; trouble = nil; return }
-        guard let found = try? JSONDecoder().decode([Setup].self, from: d) else { trouble = "Could not read setups.json. Fix it or remove it, and Sash will not touch it until then."; return }
+        guard let d = try? Data(contentsOf: url) else { if !list.isEmpty { list = [] }; failure = nil; return }
+        guard let found = try? JSONDecoder().decode([Setup].self, from: d) else { failure = .unreadable; return }
         if found != list { list = found }
-        trouble = nil
+        failure = nil
     }
 
     /// Never writes over a file it could not read.
@@ -27,7 +45,7 @@ final class Setups: ObservableObject {
         reload()
         guard trouble == nil else { return false }
         let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
-        do { try e.encode(new).write(to: url, options: .atomic); list = new; return true } catch { trouble = "Could not save: \(error.localizedDescription)"; return false }
+        do { try e.encode(new).write(to: url, options: .atomic); list = new; return true } catch { failure = .save(error.localizedDescription); return false }
     }
 
     /// Saves the windows on screen. A setup with the same name is replaced.

@@ -54,7 +54,7 @@ final class Updater: ObservableObject {
 
     func check(asked: Bool) {
         switch state { case .checking, .fetching, .ready: return; default: break }
-        guard let mine else { if asked { state = .failed("This is a development build, so it does not update.") }; return }
+        guard let mine else { if asked { state = .failed(L10n.text("This is a development build, so it does not update.")) }; return }
         state = .checking
         // The page of the latest release sends you on to its version, so this needs no account and no list of releases.
         var r = URLRequest(url: Self.releases.appendingPathComponent("latest"), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
@@ -62,7 +62,7 @@ final class Updater: ObservableObject {
         let session = URLSession(configuration: .ephemeral)
         session.dataTask(with: r) { _, response, _ in
             guard (response as? HTTPURLResponse)?.statusCode == 200, let v = response?.url.flatMap({ Version($0.lastPathComponent) }) else {
-                return self.say(asked ? .failed("Could not reach GitHub.") : .idle)
+                return self.say(asked ? .failed(L10n.text("Could not reach GitHub.")) : .idle)
             }
             self.saved.set(Date(), forKey: "updateChecked")
             if v <= mine { return self.say(asked ? .newest : .idle) }
@@ -70,7 +70,7 @@ final class Updater: ObservableObject {
             self.say(.fetching(v))
             session.downloadTask(with: URLRequest(url: Self.releases.appendingPathComponent("download/v\(v)/Sash.dmg"))) { file, response, _ in
                 // The file goes away when this returns, so unpack it here.
-                guard let file, (response as? HTTPURLResponse)?.statusCode == 200 else { return self.say(asked ? .failed("The download did not finish.") : .idle) }
+                guard let file, (response as? HTTPURLResponse)?.statusCode == 200 else { return self.say(asked ? .failed(L10n.text("The download did not finish.")) : .idle) }
                 self.say(self.work.sync { self.unpack(file, v) } ? .ready(v) : .out(v))
             }.resume()
             session.finishTasksAndInvalidate()

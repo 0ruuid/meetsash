@@ -21,7 +21,7 @@ final class BoardController: NSObject {
     func update(running: Bool) {
         item.button?.image = Self.glyph()
         item.button?.appearsDisabled = !running
-        item.button?.toolTip = running ? "Sash" : "Sash is off"
+        item.button?.toolTip = running ? "Sash" : L10n.text("Sash is off")
     }
 
     /// The mark from brand/mark.svg: three windows on a sash, falling from shoulder to hip.
@@ -97,7 +97,7 @@ struct BoardView: View {
     @State private var hint = ""
 
     private var snap: Snapshot { engine.snapshot }
-    private let widths: [(Double, String)] = [(1.0 / 3, "One third of the screen."), (0.5, "Half the screen."), (2.0 / 3, "Two thirds of the screen."), (1, "The full width.")]
+    private let widths: [(Double, String)] = [(1.0 / 3, L10n.text("One third of the screen.")), (0.5, L10n.text("Half the screen.")), (2.0 / 3, L10n.text("Two thirds of the screen.")), (1, L10n.text("The full width."))]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -105,11 +105,11 @@ struct BoardView: View {
                 line
                 HStack(alignment: .top, spacing: 18) {
                     VStack(alignment: .leading, spacing: 8) {
-                        header("Width")
+                        header(L10n.text("Width"))
                         ForEach(widths, id: \.0) { r, text in widthTile(r, text) }
                     }.frame(width: 132)
                     VStack(alignment: .leading, spacing: 8) {
-                        header("Layouts")
+                        header(L10n.text("Layouts"))
                         LazyVGrid(columns: Array(repeating: GridItem(.fixed(88), spacing: 8), count: 4), spacing: 8) {
                             ForEach(GridShape.allCases, id: \.self) { gridTile($0) }
                             stripTile
@@ -121,7 +121,7 @@ struct BoardView: View {
                 Text(hint.isEmpty ? resting : hint).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
                     .frame(maxWidth: .infinity).padding(.horizontal, 118)
                     .overlay(alignment: .leading) { update.padding(.leading, 18) }
-                    .overlay(alignment: .trailing) { FootLink(.chat, "Feedback") { close(); app.giveFeedback() }.accessibilityLabel("Send feedback").padding(.trailing, 18) }.padding(.bottom, 12)
+                    .overlay(alignment: .trailing) { FootLink(.chat, L10n.text("Feedback")) { close(); app.giveFeedback() }.accessibilityLabel(L10n.text("Send feedback")).padding(.trailing, 18) }.padding(.bottom, 12)
             }
         }
         .background(Color.page)
@@ -134,13 +134,13 @@ struct BoardView: View {
         ZStack(alignment: .topLeading) {
             Scenery(mid: 0.42, front: 0.2, deep: 1.15)
             HStack(spacing: 14) {
-                Heading(title.0, em: title.1, size: 25).foregroundStyle(.white)
+                Heading(styled: title, size: 25).foregroundStyle(.white)
                 Spacer()
-                Button { close(); app.showMap() } label: { HStack(spacing: 7) { Glyph(.map, size: 16); Text("Map") } }.buttonStyle(Pill(kind: .clear, small: true)).disabled(!snap.running)
-                    .onHover { hint = $0 ? "See every window, find one by name, and save or open a setup." : "" }
+                Button { close(); app.showMap() } label: { HStack(spacing: 7) { Glyph(.map, size: 16); Text(L10n.text("Map")) } }.buttonStyle(Pill(kind: .clear, small: true)).disabled(!snap.running)
+                    .onHover { hint = $0 ? L10n.text("See every window, find one by name, and save or open a setup.") : "" }
                 Toggle("", isOn: Binding(get: { snap.running }, set: { engine.run($0 ? .start : .stop) }))
                     .toggleStyle(Switch())
-                    .onHover { hint = $0 ? (snap.running ? "Turn Sash off and put your windows back." : "Turn Sash on.") : "" }
+                    .onHover { hint = $0 ? (snap.running ? L10n.text("Turn Sash off and put your windows back.") : L10n.text("Turn Sash on.")) : "" }
                     .accessibilityLabel("Sash")
             }.padding(.horizontal, 20).frame(height: 50)
             Cable().frame(height: 4).offset(y: 60)
@@ -156,22 +156,23 @@ struct BoardView: View {
 
     @ViewBuilder private var update: some View {
         switch updater.state {
-        case .ready(let v): FootLink(.download, "Update to \(v)", bright: true) { updater.restart() }.onHover { hint = $0 ? "Restarts Sash. It takes a second." : "" }
-        case .out(let v): FootLink(.download, "Get \(v)", bright: true) { close(); NSWorkspace.shared.open(Updater.page(v)) }
+        case .ready(let v): FootLink(.download, L10n.text("Update to %@", v.description), bright: true) { updater.restart() }.onHover { hint = $0 ? L10n.text("Restarts Sash. It takes a second.") : "" }
+        case .out(let v): FootLink(.download, L10n.text("Get %@", v.description), bright: true) { close(); NSWorkspace.shared.open(Updater.page(v)) }
         default: EmptyView()
         }
     }
 
     private var resting: String {
-        if !snap.running { return "Your windows are where you left them." }
-        return snap.items.isEmpty ? "Open a window and it joins the line." : "Click a cabin to go to its window."
+        if !snap.running { return L10n.text("Your windows are where you left them.") }
+        return snap.items.isEmpty ? L10n.text("Open a window and it joins the line.") : L10n.text("Click a cabin to go to its window.")
     }
 
-    private var title: (String, String) {
-        let n = snap.items.count, words = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"]
-        if !snap.running { return ("Sash is", "off") }
-        if n == 0 { return ("No windows", "here") }
-        return ("\(n < words.count ? words[n] : String(n)) window\(n == 1 ? "" : "s")", n == 1 ? "open" : "in a row")
+    private var title: String {
+        let n = snap.items.count
+        if !snap.running { return L10n.text("Sash is |off") }
+        if n == 0 { return L10n.text("No windows |here") }
+        if n == 1 { return L10n.text("One window |open") }
+        return L10n.text("%lld windows |in a row", n)
     }
 
     private func cabin(_ i: Snapshot.Item) -> some View {
@@ -194,11 +195,11 @@ struct BoardView: View {
         ZStack(alignment: .top) {
             Scenery(cable: 0.6, cabins: "bdf", scale: 0.36, mid: 0.34, front: 0.18, deep: 1.25)
             VStack(spacing: 9) {
-                Heading("Allow Sash to", em: "move windows", size: 30)
-                Text("Turn Sash on in Accessibility. It starts by itself as soon as you do.").font(.system(size: 13.5))
+                Heading(styled: L10n.text("Allow Sash to |move windows"), size: 30)
+                Text(L10n.text("Turn Sash on in Accessibility. It starts by itself as soon as you do.")).font(.system(size: 13.5))
                 HStack(spacing: 10) {
-                    Button("Open Accessibility Settings") { app.askForPermission(); close() }.buttonStyle(Pill(kind: .light, small: true))
-                    Button("Quit Sash") { NSApp.terminate(nil) }.buttonStyle(Pill(kind: .clear, small: true))
+                    Button(L10n.text("Open Accessibility Settings")) { app.askForPermission(); close() }.buttonStyle(Pill(kind: .light, small: true))
+                    Button(L10n.text("Quit Sash")) { NSApp.terminate(nil) }.buttonStyle(Pill(kind: .clear, small: true))
                 }.padding(.top, 7)
             }.foregroundStyle(.white).padding(.top, 24)
         }.frame(width: 480, height: 300)
@@ -230,7 +231,7 @@ struct BoardView: View {
     private func gridTile(_ g: GridShape) -> some View {
         let ids = engine.preview(g), cells = g.cells
         let chord = ShortcutAction.all.first { $0.command == .grid(g) }.flatMap { app.store.config.chord(for: $0) }
-        return Tile(selected: snap.grid == g, label: g.summary, chord: chord) { hint = $0 } action: { engine.run(.grid(g)) } content: {
+        return Tile(selected: snap.grid == g, label: L10n.text(g.summary), chord: chord) { hint = $0 } action: { engine.run(.grid(g)) } content: {
             GeometryReader { geo in
                 ForEach(cells.indices, id: \.self) { k in
                     let c = cells[k], w = geo.size.width + 3, h = geo.size.height + 3
@@ -245,7 +246,7 @@ struct BoardView: View {
 
     private var stripTile: some View {
         let chord = ShortcutAction.all.first { $0.command == .strip }.flatMap { app.store.config.chord(for: $0) }
-        return Tile(selected: snap.running && snap.grid == nil, label: "The strip, with the widths you chose.", chord: chord) { hint = $0 } action: { engine.run(.strip) } content: {
+        return Tile(selected: snap.running && snap.grid == nil, label: L10n.text("The strip, with the widths you chose."), chord: chord) { hint = $0 } action: { engine.run(.strip) } content: {
             HStack(spacing: 3) {
                 ForEach(0..<4, id: \.self) { k in
                     RoundedRectangle(cornerRadius: 4).fill(.primary.opacity(0.09))
@@ -257,13 +258,13 @@ struct BoardView: View {
 
     private var rail: some View {
         VStack(spacing: 8) {
-            RailButton(.settings, "Settings") { hint = $0 } action: { close(); app.showSettings(.general) }
-            RailButton(.keys, "Shortcuts") { hint = $0 } action: { close(); app.showSettings(.shortcuts) }
-            RailButton(snap.floating ? .strip : .float, snap.floating ? "Return this window to the strip" : "Float this window") { hint = $0 } action: { engine.run(.float) }
+            RailButton(.settings, L10n.text("Settings")) { hint = $0 } action: { close(); app.showSettings(.general) }
+            RailButton(.keys, L10n.text("Shortcuts")) { hint = $0 } action: { close(); app.showSettings(.shortcuts) }
+            RailButton(snap.floating ? .strip : .float, snap.floating ? L10n.text("Return this window to the strip") : L10n.text("Float this window")) { hint = $0 } action: { engine.run(.float) }
                 .disabled(!snap.running)
-            RailButton(.moon, app.store.config.dim > 0 ? "Stop dimming other windows" : "Dim other windows", on: app.store.config.dim > 0) { hint = $0 } action: { app.store.set("look", "dim_others", .number(app.store.config.dim > 0 ? 0 : 0.3)) }
+            RailButton(.moon, app.store.config.dim > 0 ? L10n.text("Stop dimming other windows") : L10n.text("Dim other windows"), on: app.store.config.dim > 0) { hint = $0 } action: { app.store.set("look", "dim_others", .number(app.store.config.dim > 0 ? 0 : 0.3)) }
             Spacer()
-            RailButton(.power, "Quit Sash and put windows back") { hint = $0 } action: { NSApp.terminate(nil) }
+            RailButton(.power, L10n.text("Quit Sash and put windows back")) { hint = $0 } action: { NSApp.terminate(nil) }
         }
     }
 }
@@ -297,7 +298,7 @@ private struct Tile<Content: View>: View {
         Button(action: action) {
             VStack(spacing: 4) {
                 content()
-                if let chord { Text(chord.caps.joined()).font(.system(size: 10)).foregroundStyle(.secondary) }
+                if let chord { Text(chord.displayCaps.joined()).font(.system(size: 10)).foregroundStyle(.secondary) }
             }
             .padding(5)
             .background(RoundedRectangle(cornerRadius: 11).fill(Color.tile).shadow(color: .black.opacity(hovering ? 0.16 : 0.07), radius: hovering ? 4 : 1.5, y: hovering ? 2 : 1))
@@ -306,7 +307,7 @@ private struct Tile<Content: View>: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0; onHint($0 ? label : "") }
-        .accessibilityLabel(label).accessibilityHint(chord.map { "Shortcut: \($0.spoken)" } ?? "").accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityLabel(label).accessibilityHint(chord.map { L10n.text("Shortcut: %@", $0.displaySpoken) } ?? "").accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

@@ -137,17 +137,17 @@ struct MapView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 20) {
-                Heading("Where is", em: "everything?", size: 32).fixedSize()
+                Heading(styled: L10n.text("Where is |everything?"), size: 32).fixedSize()
                 Spacer()
                 HStack(spacing: 9) {
                     Glyph(.search, size: 17)
-                    TextField("", text: $model.query, prompt: Text("Find a window").foregroundColor(.white.opacity(0.65))).textFieldStyle(.plain).font(.system(size: 15)).focused($typing).accessibilityLabel("Find a window")
+                    TextField("", text: $model.query, prompt: Text(L10n.text("Find a window")).foregroundColor(.white.opacity(0.65))).textFieldStyle(.plain).font(.system(size: 15)).focused($typing).accessibilityLabel(L10n.text("Find a window"))
                 }.padding(.horizontal, 14).frame(width: 270, height: 38).background(Capsule().fill(.black.opacity(0.28))).overlay(Capsule().strokeBorder(.white.opacity(0.3), lineWidth: 1))
             }.padding(.horizontal, 28).frame(height: Self.head)
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 0) {
                     ForEach(model.rows) { r in row(r.name, r.columns, r.key, live: r.visible) }
-                    if !model.loose.isEmpty { row("Floating or put away", model.loose.map { [$0] }, nil, live: false) }
+                    if !model.loose.isEmpty { row(L10n.text("Floating or put away"), model.loose.map { [$0] }, nil, live: false) }
                 }
             }
             footer
@@ -167,31 +167,31 @@ struct MapView: View {
             if let name = model.naming {
                 HStack(spacing: 9) {
                     Glyph(.saved, size: 15)
-                    TextField("", text: Binding(get: { model.naming ?? "" }, set: { model.naming = $0 }), prompt: Text("Name this row, for example Morning").foregroundColor(.white.opacity(0.65)))
-                        .textFieldStyle(.plain).font(.system(size: 14)).focused($christening).accessibilityLabel("Name of the setup")
+                    TextField("", text: Binding(get: { model.naming ?? "" }, set: { model.naming = $0 }), prompt: Text(L10n.text("Name this row, for example Morning")).foregroundColor(.white.opacity(0.65)))
+                        .textFieldStyle(.plain).font(.system(size: 14)).focused($christening).accessibilityLabel(L10n.text("Name of the setup"))
                 }.padding(.horizontal, 12).frame(width: 290, height: 32).background(Capsule().fill(.black.opacity(0.4))).overlay(Capsule().strokeBorder(.white.opacity(0.3), lineWidth: 1)).onAppear { christening = true }
-                Button(setups.list.contains { $0.id == name.trimmingCharacters(in: .whitespaces).lowercased() } ? "Replace" : "Save") { if setups.save(name) { model.naming = nil } }.buttonStyle(Pill(small: true)).disabled(!model.canName(name))
-                Button("Cancel") { model.naming = nil }.buttonStyle(Pill(kind: .clear, small: true))
+                Button(setups.list.contains { $0.id == name.trimmingCharacters(in: .whitespaces).lowercased() } ? L10n.text("Replace") : L10n.text("Save")) { if setups.save(name) { model.naming = nil } }.buttonStyle(Pill(small: true)).disabled(!model.canName(name))
+                Button(L10n.text("Cancel")) { model.naming = nil }.buttonStyle(Pill(kind: .clear, small: true))
                 Spacer()
             } else {
-                Button { model.naming = "" } label: { HStack(spacing: 7) { Glyph(.plus, size: 14); Text("Save this row") } }.buttonStyle(Pill(kind: .clear, small: true)).disabled(model.rows.allSatisfy(\.columns.isEmpty))
-                    .help("Saves the apps on screen with their order, widths and layout, to open again with one key")
+                Button { model.naming = "" } label: { HStack(spacing: 7) { Glyph(.plus, size: 14); Text(L10n.text("Save this row")) } }.buttonStyle(Pill(kind: .clear, small: true)).disabled(model.rows.allSatisfy(\.columns.isEmpty))
+                    .help(L10n.text("Saves the apps on screen with their order, widths and layout, to open again with one key"))
                 ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { ForEach(Array(setups.list.enumerated()), id: \.element.id) { i, s in saved(i, s) } } }
             }
-            Text(setups.trouble ?? "Drag a cabin to move its window").font(.system(size: 13, weight: .medium)).lineLimit(1).padding(.horizontal, 12).padding(.vertical, 5).background(Capsule().fill(.black.opacity(0.4))).layoutPriority(setups.trouble == nil ? 1 : 0)
+            Text(setups.displayTrouble ?? L10n.text("Drag a cabin to move its window")).font(.system(size: 13, weight: .medium)).lineLimit(1).padding(.horizontal, 12).padding(.vertical, 5).background(Capsule().fill(.black.opacity(0.4))).layoutPriority(setups.trouble == nil ? 1 : 0)
         }.padding(.horizontal, 24).padding(.bottom, 14).frame(height: Self.foot, alignment: .bottom)
             .onChange(of: model.naming == nil) { _, done in if done { typing = true } }
     }
 
     private func saved(_ i: Int, _ s: Setup) -> some View {
         Button { openSetup(s) } label: { HStack(spacing: 7) { Glyph(.saved, size: 15); Text(s.name) } }.buttonStyle(Pill(kind: .clear, small: true))
-            .help(i < 9 ? "Opens with ⌃⌥⇧ \(i + 1), unless you changed that key. Right-click for more." : "Right-click for more.")
+            .help(i < 9 ? L10n.text("Opens with ⌃⌥⇧ %lld, unless you changed that key. Right-click for more.", i + 1) : L10n.text("Right-click for more."))
             .contextMenu {
-                Button("Replace with the row on screen") { setups.save(s.name) }
-                Button("Move left") { setups.move(s, by: -1) }.disabled(i == 0)
-                Button("Move right") { setups.move(s, by: 1) }.disabled(i == setups.list.count - 1)
+                Button(L10n.text("Replace with the row on screen")) { setups.save(s.name) }
+                Button(L10n.text("Move left")) { setups.move(s, by: -1) }.disabled(i == 0)
+                Button(L10n.text("Move right")) { setups.move(s, by: 1) }.disabled(i == setups.list.count - 1)
                 Divider()
-                Button("Delete") { setups.delete(s.name) }
+                Button(L10n.text("Delete")) { setups.delete(s.name) }
             }
     }
 
@@ -204,7 +204,7 @@ struct MapView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(alignment: .top, spacing: 14) {
                             ForEach(columns, id: \.first?.id) { c in cabin(c, hangs: key != nil, live: live) }
-                            if columns.isEmpty { Text("No windows here").font(.system(size: 14)).opacity(0.8).padding(.top, 46) }
+                            if columns.isEmpty { Text(L10n.text("No windows here")).font(.system(size: 14)).opacity(0.8).padding(.top, 46) }
                         }.padding(.horizontal, 28).frame(minWidth: Self.width)
                     }
                     .onAppear { if let s = model.selected { reader.scrollTo(s) } }
@@ -230,7 +230,7 @@ struct MapView: View {
                                 .frame(width: 36, height: 36).padding(3)
                                 .background { if i.id == model.selected && c.count > 1 { RoundedRectangle(cornerRadius: 10).fill(Color.vermilion.opacity(0.55)) } }
                         }
-                        .buttonStyle(.plain).id(i.id).opacity(model.matches(i) ? 1 : 0.35).accessibilityLabel("\(i.app), \(i.title)")
+                        .buttonStyle(.plain).id(i.id).opacity(model.matches(i) ? 1 : 0.35).accessibilityLabel(L10n.text("%1$@, %2$@", i.app, i.title))
                         .simultaneousGesture(DragGesture(minimumDistance: 7, coordinateSpace: .named("map")).onChanged { if live { held = (i, $0.location) } }.onEnded { _ in letGo() })
                     }
                 }

@@ -180,7 +180,15 @@ struct Cable: View {
 
 /// A small Mac with four windows, placed by the same code that places real ones. It follows every setting as you change it.
 struct RowPreview: View {
-    enum Hint: String { case click = "Click a window to focus it.", scroll = "Scroll here to try it." }
+    enum Hint {
+        case click, scroll
+        var title: String {
+            switch self {
+            case .click: L10n.text("Click a window to focus it.")
+            case .scroll: L10n.text("Scroll here to try it.")
+            }
+        }
+    }
     var config: Config
     var hint: Hint
     var showsFocus = false
@@ -220,7 +228,7 @@ struct RowPreview: View {
                 }
                 RoundedRectangle(cornerRadius: 11).strokeBorder(.white.opacity(0.9), lineWidth: 2)
                     .frame(width: screen.width + 4, height: screen.height + 4).offset(x: left - 2, y: top - 2).allowsHitTesting(false).zIndex(3)
-                Text(hint.rawValue).font(.system(size: 11.5, weight: .medium)).foregroundStyle(.white)
+                Text(hint.title).font(.system(size: 11.5, weight: .medium)).foregroundStyle(.white)
                     .padding(.horizontal, 9).padding(.vertical, 3).background(Capsule().fill(.black.opacity(0.42)))
                     .frame(width: g.size.width, height: g.size.height - 8, alignment: .bottom).allowsHitTesting(false).zIndex(4)
                 if hint == .scroll { ScrollCatcher { slide($0, ended: $1) }.zIndex(5) }
@@ -231,7 +239,7 @@ struct RowPreview: View {
         .animation(still ? nil : .spring(response: 0.3, dampingFraction: 0.9), value: config.layout)
         .onAppear { strip = made() }
         .onChange(of: config.layout) { strip = made(strip) }
-        .accessibilityElement().accessibilityLabel("Preview of your windows with these settings")
+        .accessibilityElement().accessibilityLabel(L10n.text("Preview of your windows with these settings"))
     }
 
     private func window(_ id: WindowID, on: Bool, w: Double, h: Double) -> some View {

@@ -10,6 +10,8 @@ Edits apply as soon as you save. The Settings window edits the same file one lin
 
 If `XDG_CONFIG_HOME` is set for the app, the file is at `$XDG_CONFIG_HOME/sash/sash.toml`.
 
+Sash is available in English and Simplified Chinese. To set its language independently of macOS, add Sash under **System Settings → General → Language & Region → Applications**, then choose its language and relaunch. Settings keys and `sashctl` commands stay the same in both languages.
+
 ## Layout
 
 `[layout]`

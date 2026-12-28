@@ -22,6 +22,9 @@ for b in Sash sashctl; do
 done
 swiftc -o .build/icon scripts/icon.swift && .build/icon .build/Sash.iconset && iconutil -c icns .build/Sash.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 cp LICENSE "$APP/Contents/Resources/"
+for locale in Sources/Sash/Resources/*.lproj; do
+  cp -R "$locale" "$APP/Contents/Resources/"
+done
 # The painted sky, the cabins and the heading font, see brand/BRAND.md.
 mkdir "$APP/Contents/Resources/Art"; cp brand/app/*.webp brand/fonts/*.ttf "$APP/Contents/Resources/Art/"; cp brand/fonts/OFL.txt "$APP/Contents/Resources/Art/Newsreader-OFL.txt"
 cat > "$APP/Contents/Info.plist" <<P
@@ -30,6 +33,7 @@ cat > "$APP/Contents/Info.plist" <<P
 <plist version="1.0"><dict>
   <key>CFBundleIdentifier</key><string>io.github.proxyy587.Sash</string>
   <key>CFBundleName</key><string>Sash</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleExecutable</key><string>Sash</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>

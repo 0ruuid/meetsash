@@ -1153,7 +1153,7 @@ final class Engine: NSObject, ObservableObject {
         for d in displayOrder {
             let here = strips.filter { $0.key.display == d.id && (!$0.value.strip.isEmpty || visible[d.id] == $0.key) }.sorted { (spaces[$0.key.space] ?? 0) < (spaces[$1.key.space] ?? 0) }
             for (k, s) in here {
-                let name = [displays.count > 1 ? d.screen.localizedName : nil, here.count > 1 || displays.count == 1 ? "Desktop \(spaces[k.space] ?? 1)" : nil].compactMap { $0 }.joined(separator: ", ")
+                let name = [displays.count > 1 ? d.screen.localizedName : nil, here.count > 1 || displays.count == 1 ? L10n.text("Desktop %lld", spaces[k.space] ?? 1) : nil].compactMap { $0 }.joined(separator: ", ")
                 rows.append(MapRow(key: k, name: name, visible: visible[d.id] == k, columns: s.strip.columns.map { $0.windows.compactMap { windows[$0].map(item) } }))
             }
         }

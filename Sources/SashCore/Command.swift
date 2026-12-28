@@ -172,7 +172,9 @@ public struct Chord: Hashable, Sendable {
     }
 
     /// The shortcut in words, for VoiceOver and for searching, such as "Control Option Left Arrow".
-    public var spoken: String {
+    public var spoken: String { spokenParts.joined(separator: " ") }
+
+    public var spokenParts: [String] {
         var p: [String] = []
         if modifiers.contains(.control) { p.append("Control") }
         if modifiers.contains(.option) { p.append("Option") }
@@ -180,7 +182,7 @@ public struct Chord: Hashable, Sendable {
         if modifiers.contains(.command) { p.append("Command") }
         let names = ["left": "Left Arrow", "right": "Right Arrow", "up": "Up Arrow", "down": "Down Arrow", "pageup": "Page Up", "pagedown": "Page Down",
                      "[": "Left Bracket", "]": "Right Bracket", "\\": "Backslash", "'": "Apostrophe"]
-        return (p + [names[key] ?? key.capitalized]).joined(separator: " ")
+        return p + [names[key] ?? key.capitalized]
     }
 }
 
