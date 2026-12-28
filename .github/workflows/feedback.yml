@@ -1,4 +1,4 @@
-name: Feedback
+name: Website server
 
 on:
   push:
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   test:
-    name: Test the feedback form's server
+    name: Test feedback and stats
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -28,4 +28,4 @@ jobs:
           node-version: 24
       - name: Tests
         working-directory: web
-        run: node --test server/feedback.test.mjs
+        run: node --test server/*.test.mjs

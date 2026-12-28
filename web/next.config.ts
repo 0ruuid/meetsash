@@ -9,12 +9,15 @@ const origin = VERCEL ? `https://${VERCEL_PROJECT_PRODUCTION_URL ?? "localhost"}
 // Vercel takes feedback itself, once it has a webhook. Everywhere else it goes to the address that the app uses too, see docs/feedback.md.
 const feedback = process.env.FEEDBACK_URL ?? (VERCEL ? (process.env.DISCORD_FEEDBACK_WEBHOOK ? "/api/feedback" : "") : readFileSync("FEEDBACK_ADDRESS", "utf8").trim());
 
+// Visits are counted only where there is a database for them, see docs/stats.md.
+const counts = VERCEL && process.env.STATS_PASSWORD && (process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL) ? "1" : "";
+
 const config: NextConfig = {
   output: VERCEL ? undefined : "export",
-  pageExtensions: VERCEL ? ["vercel.ts", "tsx", "ts"] : ["tsx", "ts"],
+  pageExtensions: VERCEL ? ["vercel.tsx", "vercel.ts", "tsx", "ts"] : ["tsx", "ts"],
   basePath: base,
   assetPrefix: base,
-  env: { NEXT_PUBLIC_BASE: base, NEXT_PUBLIC_ORIGIN: origin, NEXT_PUBLIC_FEEDBACK: feedback },
+  env: { NEXT_PUBLIC_BASE: base, NEXT_PUBLIC_ORIGIN: origin, NEXT_PUBLIC_FEEDBACK: feedback, NEXT_PUBLIC_COUNTS: counts },
   trailingSlash: false,
   images: { unoptimized: true },
   devIndicators: false,

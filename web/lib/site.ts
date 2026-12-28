@@ -9,5 +9,7 @@ export const RELEASES = `${REPO}/releases`;
 export const ISSUES = `${REPO}/issues`;
 /** Where feedback goes, see docs/feedback.md. Empty in copies of the site that have no address. */
 export const FEEDBACK = process.env.NEXT_PUBLIC_FEEDBACK ?? "";
+/** Whether this copy of the site counts visits, see docs/stats.md. */
+export const COUNTS = process.env.NEXT_PUBLIC_COUNTS === "1";
 export const DOWNLOAD = `${RELEASES}/latest/download/Sash.dmg`;
 export const DOCS = `${REPO}/blob/main/docs`;

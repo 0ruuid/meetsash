@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { type Answer, Answers } from "@/components/answers";
+import { Badges } from "@/components/badges";
 import { Download, Source } from "@/components/button";
 import { FeedbackButton } from "@/components/feedback";
 import { Glyph } from "@/components/glyph";
@@ -12,14 +13,14 @@ import { WhatsNew } from "@/components/whats-new";
 import { apps, releases } from "@/lib/content";
 import { date } from "@/lib/date";
 import { type Media, picture } from "@/lib/media";
-import { ISSUES, SITE } from "@/lib/site";
+import { DOCS, ISSUES, SITE } from "@/lib/site";
 
 export const metadata: Metadata = { alternates: { canonical: `${SITE}/` } };
 
 const WINDOWS = ["safari", "textedit", "terminal", "preview"] as const;
 const ANSWERS: Answer[] = [
   { q: "Is it really free?", paint: "red", riders: ["cat", null, "man", null], a: "Yes. No paid version, no trial, no account. The source is public under the MIT licence." },
-  { q: "Does it collect anything?", paint: "cream", riders: [null, "hat", null, "kid"], a: "No. It goes online to look for updates, which you can turn off, and to send feedback when you press Send. Window positions stay on your Mac." },
+  { q: "Does it collect anything?", paint: "cream", riders: [null, "hat", null, "kid"], a: `The app does not. It goes online to look for updates, which you can turn off, and to send feedback when you press Send. This website counts visits, [without cookies](${DOCS}/stats.md).` },
   { q: "What if I quit?", paint: "blue", riders: ["man", null, null, "cat"], a: "Your windows go back to where Sash first found them. Your apps stay open." },
   { q: "Why does macOS warn me?", paint: "gold", riders: [null, "man", "kid", null], a: "Apple only notarises apps from paid developer accounts, and Sash does not have one. You allow it once, and later versions arrive by themselves." },
   { q: "Is my Mac still protected?", paint: "green", riders: ["kid", null, "hat", null], a: "Yes. System Integrity Protection stays on. Sash asks for one permission, Accessibility." },
@@ -70,6 +71,7 @@ export default function Home() {
         <h2 className="title-section text-center">Before you <em>ask</em></h2>
         <Answers items={ANSWERS} />
         <p className="mt-14 flex flex-wrap items-center justify-center gap-x-5 gap-y-3 text-[17px]">Something else on your mind?<FeedbackButton className="btn-quiet btn-small"><Glyph name="chat" size={19} className="-ml-0.5" />Send feedback</FeedbackButton></p>
+        <Badges className="mt-12" />
       </section>
     </main>
   );

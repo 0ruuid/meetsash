@@ -25,7 +25,7 @@ In `web`:
 ```sh
 node server/dev.mjs                     # runs it on this Mac with a pretend Discord that prints each message
 node --env-file=.env server/dev.mjs     # posts to the real channel. Copy .env.example to .env first, git ignores it
-node --test server/feedback.test.mjs    # tests
+node --test server/*.test.mjs           # tests, of the stats too
 ```
 
 `SASH_FEEDBACK_URL=http://localhost:4180/api/feedback .build/debug/Sash` points a debug build of the app at it, and `FEEDBACK_URL` does the same for the website.

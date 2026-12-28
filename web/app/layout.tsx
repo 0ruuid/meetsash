@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { GeistSans } from "geist/font/sans";
 import { Newsreader } from "next/font/google";
+import { Chrome } from "@/components/chrome";
+import { Count } from "@/components/count";
 import { Descent } from "@/components/descent";
 import { Feedback } from "@/components/feedback";
 import { Footer } from "@/components/footer";
@@ -30,7 +32,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       <body>
         <noscript><style>{"[data-reveal]{opacity:1!important;transform:none!important}[data-fold]{grid-template-rows:1fr!important;opacity:1!important}.rise:not([src*=pylon]){opacity:1;translate:none}"}</style></noscript>
         <a href="#main" className="fixed top-3 left-3 z-40 -translate-y-20 rounded-full bg-white px-5 py-2.5 font-medium text-ink shadow-bar focus:translate-y-0">Skip to content</a>
-        <Nav />{children}<Descent /><Footer /><Feedback /><KeyEcho />
+        <Chrome><Nav /></Chrome>{children}<Chrome><Descent /><Footer /><Feedback /><KeyEcho /></Chrome><Count />
       </body>
     </html>
   );

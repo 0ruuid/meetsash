@@ -38,6 +38,7 @@ const DRAWN = {
   compare: <><rect x="2.5" y="4.5" width="8" height="15" rx="2.4" data-m="left" /><rect x="13.5" y="8.5" width="8" height="11" rx="2.4" style={lit} data-m="up" /></>,
   chat: <><path d="M6.3 3.8h11.4a3.3 3.3 0 0 1 3.3 3.3v6.6a3.3 3.3 0 0 1-3.3 3.3h-5.2L8 20.6V17H6.3A3.3 3.3 0 0 1 3 13.7V7.1a3.3 3.3 0 0 1 3.3-3.3zM15.4 12.9h1.8" /><rect x="6.8" y="7.6" width="7.4" height="3.2" rx="1.2" style={lit} data-m="wide" /></>,
   picture: <><rect x="2.5" y="4.5" width="19" height="15" rx="3" /><path d="m3.4 17.4 5-5.1a1.6 1.6 0 0 1 2.3 0l3 3.1 1.5-1.5a1.6 1.6 0 0 1 2.3 0l3.2 3.3" /><circle cx="15.8" cy="9" r="1.9" style={lit} data-m="up" /></>,
+  people: <><path d="M2.8 19.5v-.8a5.2 5.2 0 0 1 5.2-5.2h1a5.2 5.2 0 0 1 5.2 5.2v.8M16.4 13.7a5.2 5.2 0 0 1 4.8 5v.8M15.3 4.6a3.4 3.4 0 0 1 0 6.6" data-m="right" /><circle cx="8.5" cy="7.9" r="3.5" style={lit} data-m="up" /></>,
   code: <><path d="m7.5 7-5 5 5 5M16.5 7l5 5-5 5" /><path d="m13.6 5-3.2 14" stroke="var(--lit)" strokeWidth="2.2" data-m="grow" /></>,
   check: <path d="m4.5 12.5 5 5 10-11" />,
   plus: <path d="M12 4.5v15M4.5 12h15" />,
