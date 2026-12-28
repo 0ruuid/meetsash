@@ -116,9 +116,20 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         switch w.first {
         case "scroll": return gestures.simulateScroll(steps: Int(w[1])!, dx: Double(w[2])!, option: w[3] == "option")
         case "mouse":
-            let p = NSPoint(x: Double(w[2])!, y: Flip.height - Double(w[3])!), down = w[1] == "down"
-            engine.pointerAt = { p }; engine.pointerHeld = { down }
-            if !down { engine.mouseUp() }
+            let action = w[1]
+            let p = NSPoint(x: Double(w[2])!, y: Flip.height - Double(w[3])!)
+            engine.pointerAt = { p }; engine.pointerHeld = { action != "up" }
+            switch action {
+            case "down": engine.mouseDown()
+            case "drag": engine.mouseDragged()
+            default: engine.mouseUp()
+            }
+        case "compositor-warm":
+            engine.refreshCompositorPermission()
+        case "compositor-click":
+            guard w.count == 2, let id = UInt32(w[1]) else { return "error: expected a window ID\n" }
+            return engine.compositorClick(id) ? "clicked\n" : "missed\n"
+        case "compositor-surface": return "\(engine.compositorSurface ?? 0)\n"
         case "stats":
             let t = engine.tickStats
             return String(format: "%d %.3f %.3f\n", t.count, t.total / Double(max(t.count, 1)) * 1000, t.worst * 1000)

@@ -274,6 +274,30 @@ private func strip(_ n: Int, ratio: Double = 0.5, _ edit: (inout LayoutOptions) 
         }
     }
 
+    @Test func sameDirectionRetargetDoesNotBounceBack() {
+        for hz in [60.0, 120] {
+            for duration in [0.20, 0.22, 0.26] {
+                for sign in [-1.0, 1.0] {
+                    var start = Spring(0)
+                    start.glide(to: sign * 1400)
+                    for _ in 0..<Int(hz / 15) { start.step(dt: 1 / hz, duration: duration) }
+                    for target in [sign * 1500, start.value + sign * 100] {
+                        var s = start
+                        s.glide(to: target)
+                        var backtrack = 0.0
+                        for _ in 0..<Int(hz) {
+                            let previous = s.value
+                            s.step(dt: 1 / hz, duration: duration)
+                            backtrack = max(backtrack, sign * (previous - s.value))
+                        }
+                        #expect(backtrack < 1e-6)
+                        #expect(s.value == target && s.isSettled)
+                    }
+                }
+            }
+        }
+    }
+
     @Test func glideChangesItsMindWithoutAJolt() {
         var s = Spring(0); s.glide(to: 1000)
         for _ in 0..<8 { s.step(dt: 1 / 60, duration: 0.3) }
@@ -330,6 +354,10 @@ private func strip(_ n: Int, ratio: Double = 0.5, _ edit: (inout LayoutOptions) 
         for (a, b) in zip(c.layout.presets, Config().layout.presets) { #expect(abs(a - b) < 0.001) }
         c.layout.presets = Config().layout.presets
         #expect(c == Config())
+    }
+    @Test func swipeDefaultsToMovingOnRelease() {
+        #expect(!Config(TOMLFile("[input]\noption_scroll = true\n")).liveSwipe)
+        #expect(Config(TOMLFile("[input]\nlive_swipe = true\n")).liveSwipe)
     }
     @Test func borderColour() {
         #expect(Config().borderColor == "#F2452D")

@@ -63,8 +63,20 @@ public struct Spring: Sendable {
         switch plan {
         case .planned:
             // From rest, get going at once: a quarter of the way in the first fifth of the time. Easing in feels like lag.
-            if abs(velocity) < 1 { acceleration = 20 * (target - value) / (duration * duration) }
-            follow(dt, left: duration); return value
+            let distance = target - value
+            var left = duration
+            if abs(velocity) < 1 {
+                velocity = 0
+                acceleration = 20 * distance / (duration * duration)
+            } else if velocity * distance > 0 {
+                // A fast glide retargeted nearby needs less time to brake. Keep the first two
+                // control points of the quintic in order, between the current position and the goal.
+                left = min(duration, 4 * distance / velocity)
+                let v = velocity * left / distance
+                let a = acceleration * left * left / distance
+                acceleration = min(20 - 8 * v, max(-4 * v, a)) * distance / (left * left)
+            }
+            follow(dt, left: left); return value
         case .left(let t): follow(dt, left: t); return value
         case .off: break
         }

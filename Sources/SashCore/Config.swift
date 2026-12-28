@@ -124,6 +124,7 @@ public struct TOMLFile: Sendable {
 public struct Config: Equatable, Sendable {
     public var layout = LayoutOptions()
     public var animationMs = 260.0
+    public var compositeSlides = true
     public var border = true
     public var borderWidth = 3.0
     /// Hex colour, or empty for the system accent.
@@ -136,6 +137,7 @@ public struct Config: Equatable, Sendable {
     public var swipeFingers = 0
     public var naturalSwipe = true
     public var optionScroll = true
+    public var liveSwipe = false
     public var scrollSpeed = 1.0
     public var restoreSession = true
     public var startOnLaunch = true
@@ -171,6 +173,7 @@ public struct Config: Equatable, Sendable {
             if !p.isEmpty { layout.presets = p.sorted() }
         }
         if let n = t.number("look", "animation_ms") { animationMs = clamp(n, 0...1000) }
+        if let b = t.bool("look", "composite_slides") { compositeSlides = b }
         if let b = t.bool("look", "focus_border") { border = b }
         if let n = t.number("look", "border_width") { borderWidth = clamp(n, 1...12) }
         if let s = t.string("look", "border_color") { borderColor = s }
@@ -180,6 +183,7 @@ public struct Config: Equatable, Sendable {
         if let n = t.number("input", "finger_swipe") { swipeFingers = n == 3 || n == 4 ? Int(n) : 0 }
         if let b = t.bool("input", "natural_direction") { naturalSwipe = b }
         if let b = t.bool("input", "option_scroll") { optionScroll = b }
+        if let b = t.bool("input", "live_swipe") { liveSwipe = b }
         if let n = t.number("input", "scroll_speed") { scrollSpeed = clamp(n, 0.2...4) }
         if let b = t.bool("options", "restore_session") { restoreSession = b }
         if let b = t.bool("options", "start_on_launch") { startOnLaunch = b }
@@ -225,6 +229,7 @@ public struct Config: Equatable, Sendable {
 
     [look]
     animation_ms = 260
+    composite_slides = true
     focus_border = true
     border_width = 3
     # Any hex colour. Leave it empty ("") to follow the system accent colour.
@@ -236,6 +241,8 @@ public struct Config: Equatable, Sendable {
     [input]
     # Hold Option and scroll with two fingers to slide the strip.
     option_scroll = true
+    # Set to true to move windows while fingers are still down.
+    live_swipe = false
     # 0 is off, or 3 or 4 fingers. Free the matching macOS gesture first.
     finger_swipe = 0
     natural_direction = true

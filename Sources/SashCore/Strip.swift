@@ -292,12 +292,15 @@ public struct Strip: Sendable {
     // MARK: Focus
 
     @discardableResult
-    public mutating func setFocus(_ id: WindowID) -> Bool {
+    public mutating func setFocus(_ id: WindowID, revealColumn: Bool = true) -> Bool {
         guard let i = columnIndex(of: id), let r = columns[i].windows.firstIndex(of: id) else { return false }
         let previous = focus
         focus = i; columns[i].active = r
-        if grid != nil && !gridWindows.contains(id) { leaveGrid() }
-        reveal(previous: previous)
+        if grid != nil && !gridWindows.contains(id) {
+            leaveGrid()
+        } else if revealColumn {
+            reveal(previous: previous)
+        }
         return true
     }
 

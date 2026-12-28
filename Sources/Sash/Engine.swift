@@ -9,6 +9,7 @@ final class ManagedWindow {
     let id: WindowID
     let app: AppProxy
     var title: String
+    let standard: Bool
     var state: State
     var key: StripKey
     /// Where the window was before Sash touched it.
@@ -23,7 +24,7 @@ final class ManagedWindow {
     var returnIndex: Int?
     var returnWidth: ColumnWidth?
     init(_ i: WindowInfo, app: AppProxy, state: State, key: StripKey) {
-        id = i.id; self.app = app; title = i.title; self.state = state; self.key = key; original = i.frame
+        id = i.id; self.app = app; title = i.title; standard = i.standard; self.state = state; self.key = key; original = i.frame
     }
 }
 
@@ -36,6 +37,7 @@ private final class StripState {
     var raw: [WindowID: Rect] = [:]
     var shown: [WindowID: Strip.Placement] = [:]
     var swiping = false
+    var raisedFloat = false
     /// Distance the picture still trails the fingers, which evens out trackpad events that arrive irregularly.
     var trail = 0.0
     /// Where the row is drawn right now.
@@ -77,6 +79,11 @@ final class Engine: NSObject, ObservableObject {
     private var forcedTile = Set<WindowID>()
     private var unmanageable = Set<String>()
 
+    private let compositor = FocusCompositor()
+    private var coverMonitor: Any?
+    private var captureProbe: Double = 0
+    private var committingComposite = false
+    private var queuedNavigation: (key: StripKey, layout: Strip, work: DispatchWorkItem)?
     private var ticker: CADisplayLink?
     private var lastTick = 0.0
     /// Apps with a visible window in motion. The next step waits until each has started on the last one, so neighbours stay together.
@@ -90,8 +97,6 @@ final class Engine: NSObject, ObservableObject {
     private var beat = 0.0
     /// Focus waiting for the row to come to rest.
     private var heldFocus: (id: WindowID, ticket: Int, since: Double)?
-    /// Under two refreshes at 60 Hz. One busy app must never hold the whole row still for longer than an eye would miss.
-    private static let patience = 0.03
     /// Original frames outlive the window records, which can be dropped and found again.
     private var originals: [WindowID: Session.Original] = [:]
     private var tickerDisplay = ""
@@ -101,6 +106,9 @@ final class Engine: NSObject, ObservableObject {
     private var focusTarget: (id: WindowID, until: Double)?
     private var handled: WindowID?                      // window being dragged or resized by hand
     private var mouseUpAt = 0.0
+    private var mouseDownPoint: NSPoint?
+    private var mouseFocusIntent: (id: WindowID, until: Double)?
+    private var mouseDragObserved = false
     private var monitors: [Any] = []
     private var verifyPending = false
     private var savePending = false
@@ -136,6 +144,19 @@ final class Engine: NSObject, ObservableObject {
     func start() {
         guard !running, AXIsProcessTrusted() else { return }
         running = true
+        compositor.onChange = { [weak self] in
+            self?.resumeQueuedNavigation()
+            self?.objectWillChange.send()
+        }
+        compositor.onSelect = { [weak self] id in self?.pick(id) }
+        compositor.onLand = { [weak self] key, layout, revision in
+            self?.landComposite(key: key, layout: layout, revision: revision)
+        }
+        compositor.boundsMatch = { [weak self] key in self?.compositeBoundsMatch(key) ?? false }
+        compositor.onClose = { [weak self] in
+            self?.refreshOverlays()
+            self?.warmComposite(force: true)
+        }
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1)
         refreshDisplays()
         styleOverlays()
@@ -158,8 +179,18 @@ final class Engine: NSObject, ObservableObject {
         motionChanged()
         frozen = Self.screenIsUnavailable
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        if let m = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp, handler: { [weak self] _ in self?.mouseUp() }) { monitors.append(m) }
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp], handler: { [weak self] event in
+            switch event.type {
+            case .leftMouseDown: self?.mouseDown()
+            case .leftMouseDragged: self?.mouseDragged()
+            case .leftMouseUp: self?.mouseUp()
+            default: break
+            }
+        }) { monitors.append(m) }
         updateHoverMonitor()
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved, handler: { [weak self] _ in self?.warmComposite() }) {
+            coverMonitor = m
+        }
 
         // Collect every app's windows first, so the starting row follows the order they already have on screen.
         // Each app answers on its own queue. A stuck one is left behind and joins when it wakes up.
@@ -172,11 +203,18 @@ final class Engine: NSObject, ObservableObject {
         publish()
     }
 
-    @objc private func motionChanged() { reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    @objc private func motionChanged() {
+        reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if reduceMotion { resetComposite() }
+    }
 
     /// Hands every window back its original frame.
     func stop(wait: Bool = false) {
         guard running else { return }
+        resetComposite()
+        if let coverMonitor { NSEvent.removeMonitor(coverMonitor) }
+        coverMonitor = nil
+        cancelSwipe()
         saveSession(clean: true)
         running = false
         boot = nil; latecomers = ([], nil)
@@ -186,6 +224,7 @@ final class Engine: NSObject, ObservableObject {
         NotificationCenter.default.removeObserver(self)
         DistributedNotificationCenter.default().removeObserver(self)
         monitors.forEach(NSEvent.removeMonitor); monitors = []; hoverMonitor = nil
+        mouseDownPoint = nil; mouseFocusIntent = nil; mouseDragObserved = false; mouseUpAt = 0
         border.hide(); shade.hide(); miniMap.hideNow()
         tabBars.values.forEach { $0.hide() }; tabBars = [:]
 
@@ -212,7 +251,14 @@ final class Engine: NSObject, ObservableObject {
 
     func configChanged(_ old: Config, _ new: Config) {
         guard running else { return }
+        if old.compositeSlides != new.compositeSlides || old.animationMs != new.animationMs {
+            resetComposite()
+            warmComposite()
+        }
         styleOverlays(); updateHoverMonitor()
+        if old.liveSwipe != new.liveSwipe || old.optionScroll != new.optionScroll || old.swipeFingers != new.swipeFingers {
+            cancelSwipe()
+        }
         if old.layout != new.layout {
             for k in strips.keys { change(k) { $0.options = new.layout; $0.reveal() } }
         }
@@ -280,6 +326,8 @@ final class Engine: NSObject, ObservableObject {
 
     @objc private func spaceChanged() {
         guard !frozen else { return }
+        resetComposite()
+        cancelSwipe()
         refreshSpaces()
         focusTarget = nil
         for k in visible.values { if let s = strips[k] { s.settled = false } }
@@ -305,6 +353,8 @@ final class Engine: NSObject, ObservableObject {
     @objc func lockChanged() {
         let locked = Self.screenIsUnavailable
         if locked {
+            resetComposite()
+            cancelSwipe()
             frozen = true
             ticker?.isPaused = true
             // Not every unlock is announced, so look again now and then.
@@ -319,6 +369,7 @@ final class Engine: NSObject, ObservableObject {
 
     /// Displays flicker for a moment on wake and when cables move, so wait for them to calm down.
     @objc private func screensChanged() {
+        resetComposite()
         NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(rebuildDisplays), object: nil)
         perform(#selector(rebuildDisplays), with: nil, afterDelay: 0.6)
     }
@@ -439,6 +490,11 @@ final class Engine: NSObject, ObservableObject {
 
     @objc private func appActivated(_ n: Notification) {
         guard let a = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+        if compositor.active && !compositor.ownsApplication(a.processIdentifier) {
+            resetComposite()
+            focusTicket += 1
+            focusTarget = nil
+        }
         guard let p = apps[a.processIdentifier] else { add(a); return refreshOverlays() }
         // It was not answering before. You are using it now, so it probably does.
         if p.needsAnotherLook { p.observe { [weak self, weak p] in if let p { self?.scan(p) } } }
@@ -508,6 +564,7 @@ final class Engine: NSObject, ObservableObject {
         // Found again after being dropped: where it sits now is Sash's doing, not the user's.
         if touched.contains(i.id), let o = originals[i.id], o.pid == app.pid { w.original = o.frame }
         windows[i.id] = w
+        if isUserFloat(w) { strips[k]?.raisedFloat = true }
         guard w.state == .tiled, let s = state(k) else { return }
         s.raw[i.id] = i.frame   // glide in from where the app opened it
         change(k, animated: animated) { $0.insert(i.id, width: i.frame.w, focusIt: focusIt || $0.isEmpty) }
@@ -628,32 +685,107 @@ final class Engine: NSObject, ObservableObject {
 
     // MARK: Focus
 
-    /// Focus moved somewhere, by a click, Command-Tab, the Dock or our own request.
+    // Dialogs and utility panels float too, but they must stay above their parent.
+    private func isUserFloat(_ w: ManagedWindow) -> Bool {
+        guard w.state == .floating, w.standard else { return false }
+        return forcedFloat.contains(w.id) || w.app.bundleID.flatMap { config.apps[$0] } == .float
+    }
+
+    private func focusedFloat(on key: StripKey) -> Bool {
+        guard let id = focused, let w = windows[id], w.key == key else { return false }
+        return isUserFloat(w)
+    }
+
+    // A floating window can sit between two tiles. Put the row above it once, before sliding
+    // exposes the tile underneath. Raising a window does not give its app keyboard focus.
+    private func bringRowForward(_ key: StripKey, keeping front: WindowID) {
+        guard running, !frozen, let s = strips[key], s.raisedFloat, visible[key.display] == key else { return }
+        s.raisedFloat = false
+        guard windows.values.contains(where: { $0.key == key && isUserFloat($0) }) else { return }
+        for column in s.strip.columns {
+            let tiles = column.tabbed ? [column.activeWindow] : column.windows
+            for id in tiles where id != front && s.slots[id]?.hidden == false { windows[id]?.app.raise(id) }
+        }
+        windows[front]?.app.raise(front)
+    }
+
+    /// Retain the viewport if enough of the activated window is already usable.
     private func focusReported(_ id: WindowID, by app: AppProxy) {
+        guard let w = windows[id], w.app === app,
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == app.pid else { return }
+        if visible[w.key.display] == w.key {
+            if isUserFloat(w) {
+                strips[w.key]?.raisedFloat = true
+                // A click on the float takes precedence over a pending handover.
+                heldFocus = nil
+                focusTarget = nil
+            } else if w.state == .tiled, let s = strips[w.key], s.raisedFloat {
+                // Activation can arrive before the old app loses its place in the window order.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak self] in
+                    guard let self, self.focused == id, self.windows[id] === w, w.state == .tiled,
+                          NSWorkspace.shared.frontmostApplication?.processIdentifier == app.pid else { return }
+                    self.bringRowForward(w.key, keeping: id)
+                }
+            }
+        }
+        // Previous AX requests can still activate a window after a rapid reversal.
+        // The selected surface owns focus until the last window is positioned.
+        if compositor.active || queuedNavigation != nil { return }
         if let t = focusTarget, now < t.until {
             // Echoes of earlier requests arrive late while you hold a shortcut down. Ignore all but the newest.
             if t.id == id { focusTarget = (id, min(t.until, now + 0.12)) }
             return
         }
-        guard let w = windows[id], focused != id || strips[w.key]?.strip.focusedWindow != id else { return }
+        guard focused != id || strips[w.key]?.strip.focusedWindow != id else { return }
+        if let intent = mouseFocusIntent, intent.id == id {
+            mouseFocusIntent = nil
+            if now <= intent.until && w.state == .tiled && startComposite(w) { return }
+        }
         focusTicket += 1   // the user moved on, so stop confirming our own request
         focused = id
         if w.state == .tiled, visible[w.key.display] == w.key {
             lastKey = w.key
-            change(w.key) { $0.setFocus(id) }
-            showMiniMap()
+            if selectFocusedWindow(w) { showMiniMap() }
         } else if visible[w.key.display] == w.key { lastKey = w.key }
         refreshOverlays(); publish()
     }
 
+    @discardableResult
+    private func selectFocusedWindow(_ w: ManagedWindow) -> Bool {
+        guard let s = strips[w.key] else { return false }
+        if swipeKey == w.key {
+            _ = s.strip.setFocus(w.id, revealColumn: false)
+            return false
+        }
+        let before = s.strip.scroll
+        let grid = s.strip.grid
+        if grid == nil, let frame = s.shown[w.id], frame.visible, let d = display(w.key.display),
+           frame.frame.x >= d.area.x - 1, frame.frame.maxX <= d.area.maxX + 1 {
+            _ = s.strip.setFocus(w.id, revealColumn: false)
+            if s.settled {
+                saveSoon()
+                return false
+            }
+            let bounds = s.strip.scrollBounds()
+            let current = min(max(s.position, bounds.lowerBound), bounds.upperBound).rounded()
+            change(w.key, animated: false) { $0.scroll = current }
+        } else {
+            change(w.key, animated: false) { $0.setFocus(w.id) }
+        }
+        return abs(s.strip.scroll - before) > 0.5 || s.strip.grid != grid
+    }
+
     private func focus(_ id: WindowID) {
         guard let w = windows[id] else { return }
+        let leavingFloat = focusedFloat(on: w.key)
+        if w.state == .tiled && !leavingFloat { bringRowForward(w.key, keeping: id) }
         focused = id; lastKey = w.key
         focusTicket += 1
         let ticket = focusTicket
         focusTarget = (id, now + 0.45)
         // Many apps freeze for a moment while focus changes hands. Slide first, then hand it over as the row lands.
-        if strips[w.key]?.settled == false, animating, w.state == .tiled { heldFocus = (id, ticket, now) } else { handOver(id, ticket) }
+        // A frontmost floating app stays above every other app until focus changes.
+        if !leavingFloat, strips[w.key]?.settled == false, animating, w.state == .tiled { heldFocus = (id, ticket, now) } else { handOver(id, ticket) }
         refreshOverlays(); publish()
     }
 
@@ -683,10 +815,14 @@ final class Engine: NSObject, ObservableObject {
 
     /// Asks macOS what really has focus, in case a request was refused.
     private func syncFocus(after delay: Double) {
+        let scheduledFor = focusTicket
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            guard let self, self.running, self.focusTarget.map({ self.now >= $0.until }) ?? true,
+            guard let self, self.running, self.focusTicket == scheduledFor, !self.compositor.active, self.focusTarget.map({ self.now >= $0.until }) ?? true,
                   let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier, let app = self.apps[pid] else { return }
-            app.focusedWindow { [weak self] id in if let id { self?.focusReported(id, by: app) } }
+            app.focusedWindow { [weak self] id in
+                guard let self, self.focusTicket == scheduledFor, let id else { return }
+                self.focusReported(id, by: app)
+            }
         }
     }
 
@@ -697,7 +833,12 @@ final class Engine: NSObject, ObservableObject {
 
     func pick(_ id: WindowID) {
         guard let w = windows[id] else { return }
-        if w.state == .tiled { change(w.key) { $0.setFocus(id) } }
+        clearQueuedNavigation()
+        if w.state == .tiled {
+            if startComposite(w) { return }
+            compositor.cancel()
+            selectFocusedWindow(w)
+        }
         focus(id)
     }
 
@@ -712,32 +853,114 @@ final class Engine: NSObject, ObservableObject {
         default: break
         }
         guard running, !frozen, let key = activeKey, let s = state(key) else { return false }
-        let onFloating = focused.flatMap { windows[$0] }?.state == .floating
+        mouseFocusIntent = nil
+        cancelSwipe()
         var ok = true
         switch c {
-        case .focus(let d): change(key) { ok = $0.moveFocus(d) }; if ok || onFloating { focusStrip(key) }
-        case .focusFirst: change(key) { ok = $0.focusColumn(0) }; focusStrip(key)
-        case .focusLast: change(key) { ok = $0.focusColumn(($0.grid != nil ? $0.gridWindows.count : $0.columns.count) - 1) }; focusStrip(key)
-        case .jump(let n): change(key) { ok = $0.focusColumn(n - 1) }; focusStrip(key)
-        case .move(let d): change(key) { ok = $0.swap(d) }; showMiniMap()
-        case .cycleWidth(let back): change(key) { $0.cycleWidth(backwards: back) }
-        case .width(let r): change(key) { $0.setWidth(.ratio(r)) }
-        case .fullWidth: change(key) { $0.toggleFullWidth() }
-        case .matchWidths: change(key) { $0.matchWidths() }
-        case .stack: change(key) { ok = $0.stack() }; showMiniMap()
-        case .unstack: change(key) { ok = $0.unstack() }; showMiniMap()
-        case .tabs: change(key) { ok = $0.toggleTabs() }; raiseFocused()
-        case .equalize: change(key) { $0.equalizeStack() }
-        case .center: change(key) { $0.centerFocused() }
-        case .grid(let g): change(key) { $0.applyGrid(g) }; raiseGrid(s)
-        case .strip: change(key) { $0.leaveGrid() }; showMiniMap()
-        case .float: ok = toggleFloat(key)
-        case .raiseFloating: for w in windows.values where w.state == .floating && w.key == key { w.app.raise(w.id) }
-        case .nextDisplay: ok = sendToNextDisplay(key)
+        case .focus(let direction): return navigate(key) { $0.moveFocus(direction) }
+        case .focusFirst: return navigate(key) { $0.focusColumn(0) }
+        case .focusLast:
+            return navigate(key) { $0.focusColumn(($0.grid != nil ? $0.gridWindows.count : $0.columns.count) - 1) }
+        case .jump(let index): return navigate(key) { $0.focusColumn(index - 1) }
+        case .move(let direction): return navigate(key) { $0.swap(direction) }
+        case .cycleWidth(let back): return navigate(key) { $0.cycleWidth(backwards: back); return true }
+        case .width(let ratio): return navigate(key) { $0.setWidth(.ratio(ratio)); return true }
+        case .fullWidth: return navigate(key) { $0.toggleFullWidth(); return true }
+        case .matchWidths: return navigate(key) { $0.matchWidths(); return true }
+        case .stack: return navigate(key) { $0.stack() }
+        case .unstack: return navigate(key) { $0.unstack() }
+        case .tabs: return navigate(key) { $0.toggleTabs(); return true }
+        case .equalize: return navigate(key) { $0.equalizeStack(); return true }
+        case .center: return navigate(key) { $0.centerFocused(); return true }
+        case .grid(let shape): return navigate(key) { $0.applyGrid(shape); return true }
+        case .strip: return navigate(key) { $0.leaveGrid(); return true }
+        case .float: clearQueuedNavigation(); compositor.cancel(); ok = toggleFloat(key)
+        case .raiseFloating:
+            clearQueuedNavigation()
+            compositor.cancel()
+            s.raisedFloat = true
+            for w in windows.values where w.state == .floating && w.key == key { w.app.raise(w.id) }
+        case .nextDisplay: clearQueuedNavigation(); compositor.cancel(); ok = sendToNextDisplay(key)
         case .start, .stop, .toggle: break
         }
         publish()
         return ok
+    }
+
+    /// Navigation is based on the last destination when another input arrives mid-transition.
+    @discardableResult
+    private func navigate(_ key: StripKey, _ operation: (inout Strip) -> Bool) -> Bool {
+        guard let state = strips[key] else { return false }
+        let pending = compositor.activeKey == key ? compositor.layout : nil
+        let queued = queuedNavigation
+        let waiting = queued.flatMap { $0.key == key ? $0 : nil }
+        var destination = waiting?.layout ?? pending ?? state.strip
+        guard operation(&destination) else {
+            if focusedFloat(on: key) { focusStrip(key) }
+            return false
+        }
+        // Starting a transition notifies the engine synchronously. Remove the old queued
+        // destination before that notification so it cannot replace the new request.
+        queuedNavigation = nil
+        if startComposite(key, destination: destination) {
+            queued?.work.cancel()
+            return true
+        }
+
+        // Key presses do not get the mouse-hover preload that a window click usually has.
+        // Wait briefly for a cold snapshot while keeping the real row in its current position.
+        if config.compositeSlides, animationMs > 10, !compositor.active, state.settled,
+           !focusedFloat(on: key), CGPreflightScreenCaptureAccess(), let scene = compositeScene(key),
+           !compositor.hasImages(for: scene), let display = display(key.display),
+           compositionFrames(state.strip, keepOffscreen: false, viewport: display.area) !=
+                compositionFrames(destination, keepOffscreen: false, viewport: display.area),
+           !foreignWindowCovers(scene, records: windowRecords()) {
+            // Repeated shortcuts update the destination without extending the capture deadline.
+            if let waiting {
+                queuedNavigation = (key, destination, waiting.work)
+                return true
+            }
+            queued?.work.cancel()
+            let work = DispatchWorkItem { [weak self] in
+                guard let self, let pending = self.queuedNavigation else { return }
+                self.clearQueuedNavigation()
+                if !self.startComposite(pending.key, destination: pending.layout) {
+                    self.applyNavigation(pending.key, pending.layout)
+                }
+            }
+            queuedNavigation = (key, destination, work)
+            compositor.warm(scene)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: work)
+            return true
+        }
+        queued?.work.cancel()
+        applyNavigation(key, destination)
+        return true
+    }
+
+    private func resumeQueuedNavigation() {
+        guard let pending = queuedNavigation else { return }
+        clearQueuedNavigation()
+        if !startComposite(pending.key, destination: pending.layout) { applyNavigation(pending.key, pending.layout) }
+    }
+
+    private func clearQueuedNavigation() {
+        queuedNavigation?.work.cancel()
+        queuedNavigation = nil
+    }
+
+    private func applyNavigation(_ key: StripKey, _ destination: Strip) {
+        guard let state = strips[key] else { return }
+        let before = state.strip
+        if before.scroll != destination.scroll || before.slots() != destination.slots() ||
+            before.focusedWindow != destination.focusedWindow || before.columns != destination.columns ||
+            before.grid != destination.grid || before.gridWindows != destination.gridWindows ||
+            before.minWidths != destination.minWidths {
+            change(key, animated: false) { $0 = destination }
+            if destination.grid != nil { raiseGrid(state) }
+        }
+        focusStrip(key)
+        if before.columns.map(\.tabbed) != destination.columns.map(\.tabbed) { raiseFocused() }
     }
 
     private func raiseFocused() { if let f = focused, let w = windows[f] { w.app.raise(f) } }
@@ -763,6 +986,7 @@ final class Engine: NSObject, ObservableObject {
         guard let id = strips[key]?.strip.focusedWindow, let w = windows[id], let d = display(key.display) else { return false }
         forcedTile.remove(id); forcedFloat.insert(id)
         w.state = .floating
+        strips[key]?.raisedFloat = true
         change(key) { $0.remove(id) }
         var f = onScreen(w.original)
         if f.w > d.area.w * 0.8 || f.h > d.area.h * 0.85 { f = Rect(0, 0, d.area.w * 0.6, d.area.h * 0.7) }
@@ -785,20 +1009,50 @@ final class Engine: NSObject, ObservableObject {
     // MARK: Swiping
 
     private var swipeKey: StripKey?
+    /// In the default gesture mode only the destination changes while fingers are down.
+    private var swipeDestination: Double?
+
+    private func cancelSwipe() {
+        if let swipeKey { strips[swipeKey]?.swiping = false }
+        swipeDestination = nil
+        swipeKey = nil
+    }
 
     func swipeBegan() {
-        guard running, let k = displayUnderMouse().flatMap({ visible[$0.id] }), let s = strips[k], !s.strip.isEmpty else { swipeKey = nil; return }
-        if s.strip.grid != nil { change(k) { $0.leaveGrid() } }
-        swipeKey = k; s.swiping = true
-        s.scroll.target = s.scroll.value; s.scroll.velocity = 0
+        clearQueuedNavigation()
+        let pending = compositor.layout
+        let pendingKey = compositor.activeKey
+        cancelSwipe()
+        guard running, !frozen, let k = displayUnderMouse().flatMap({ visible[$0.id] }),
+              let s = strips[k], !s.strip.isEmpty else { return }
+        let followsFingers = config.liveSwipe && animationMs > 10
+        if followsFingers || k != pendingKey { compositor.cancel() }
+        if s.strip.grid != nil { change(k, animated: followsFingers) { $0.leaveGrid() } }
+        if let id = s.strip.focusedWindow, s.raisedFloat {
+            if focusedFloat(on: k) { focus(id) }
+            else { bringRowForward(k, keeping: id) }
+        }
+        swipeKey = k
+        if followsFingers {
+            s.swiping = true
+            s.scroll.target = s.scroll.value
+            s.scroll.velocity = 0
+        } else {
+            swipeDestination = pendingKey == k ? pending?.scroll ?? s.strip.scroll : s.strip.scroll
+        }
     }
 
     func swipeMoved(by dx: Double) {
         guard let k = swipeKey, let s = strips[k] else { return }
-        let b = s.strip.scrollBounds(), v = s.scroll.value
+        let bounds = (compositor.activeKey == k ? compositor.layout ?? s.strip : s.strip).scrollBounds()
+        if let destination = swipeDestination {
+            swipeDestination = min(max(destination + dx, bounds.lowerBound), bounds.upperBound)
+            return
+        }
+        let v = s.scroll.value
         // Past either end the strip resists, like a page at its limit.
-        let over = v < b.lowerBound ? b.lowerBound - v : max(0, v - b.upperBound)
-        let outward = (v <= b.lowerBound && dx < 0) || (v >= b.upperBound && dx > 0)
+        let over = v < bounds.lowerBound ? bounds.lowerBound - v : max(0, v - bounds.upperBound)
+        let outward = (v <= bounds.lowerBound && dx < 0) || (v >= bounds.upperBound && dx > 0)
         let step = outward ? dx * 0.4 / (1 + over / 60) : dx
         s.scroll.jump(to: v + step)
         s.trail -= step
@@ -809,20 +1063,27 @@ final class Engine: NSObject, ObservableObject {
 
     func swipeEnded(velocity: Double) {
         guard let k = swipeKey, let s = strips[k] else { return }
-        swipeKey = nil; s.swiping = false
+        let destination = swipeDestination
+        cancelSwipe()
         let v = min(max(velocity, -9000), 9000)
-        s.strip.scroll = s.scroll.value
-        s.strip.land(at: s.scroll.value + v * 0.16)
-        s.scroll.fling(to: s.strip.scroll, velocity: v)
-        s.settled = false
-        startTicking()
+        if let destination {
+            let current = compositor.activeKey == k ? compositor.layout?.scroll ?? s.strip.scroll : s.strip.scroll
+            if abs(destination - current) < 1 { return }
+            navigate(k) { $0.land(at: destination + v * 0.16); return true }
+            return
+        } else {
+            s.strip.scroll = s.scroll.value
+            s.strip.land(at: s.scroll.value + v * 0.16)
+            s.scroll.fling(to: s.strip.scroll, velocity: v)
+            s.settled = false
+            startTicking()
+        }
         focusStrip(k); publish()
     }
 
     func stepColumn(_ d: Direction) {
-        guard running, let k = displayUnderMouse().flatMap({ visible[$0.id] }) else { return }
-        change(k) { $0.moveFocus(d) }
-        focusStrip(k)
+        guard running, !frozen, let k = displayUnderMouse().flatMap({ visible[$0.id] }) else { return }
+        navigate(k) { $0.moveFocus(d) }
     }
 
     // MARK: Moving windows by hand
@@ -845,17 +1106,50 @@ final class Engine: NSObject, ObservableObject {
         // Only windows fully in view, so resting the pointer near an edge never scrolls the strip.
         let f = s.shown[id]!.frame
         guard f.x >= d.area.x, f.maxX <= d.area.maxX, !s.strip.columns[c].tabbed else { return }
-        change(k) { $0.setFocus(id) }
+        if let w = windows[id] { selectFocusedWindow(w) }
         focus(id)
+    }
+
+    func mouseDown() {
+        clearQueuedNavigation()
+        let point = pointerAt()
+        mouseDownPoint = point
+        mouseDragObserved = false
+        mouseUpAt = 0
+        mouseFocusIntent = nil
+        if config.compositeSlides, !compositor.active, let display = displayUnderMouse(),
+           let key = visible[display.id], let strip = strips[key] {
+            let y = Flip.height - point.y
+            if let id = strip.shown.first(where: { $0.value.visible && $0.value.frame.contains(point.x, y) })?.key {
+                mouseFocusIntent = (id, now + 0.30)
+            }
+        }
+        // Human input takes precedence over a queued focus retry.
+        if focusTarget != nil || heldFocus != nil {
+            focusTicket += 1
+            focusTarget = nil
+            heldFocus = nil
+        }
+    }
+
+    func mouseDragged() {
+        guard let start = mouseDownPoint else { return }
+        let point = pointerAt()
+        if hypot(point.x - start.x, point.y - start.y) >= 4 {
+            mouseDragObserved = true
+            mouseFocusIntent = nil
+        }
     }
 
     private func moved(_ id: WindowID) {
         guard let w = windows[id], w.state == .tiled, let s = strips[w.key], s.settled, visible[w.key.display] == w.key else { return }
         let held = pointerHeld()
-        if held || now - mouseUpAt < 0.35 {
+        if mouseDragObserved && (held || now - mouseUpAt < 0.35) && w.app.caughtUp {
             guard handled != id else { return }
             w.app.frame(of: id) { [weak self] f in
-                guard let self, let f, let sent = w.written, s.settled, self.windows[id] === w, !f.isClose(to: sent, tolerance: 6) else { return }
+                guard let self, self.mouseDragObserved, (self.pointerHeld() || self.now - self.mouseUpAt < 0.35),
+                      let f, let sent = w.written, s.settled, self.windows[id] === w,
+                      !f.isClose(to: sent, tolerance: 6) else { return }
                 self.handled = id
                 self.refreshOverlays()
                 if !self.pointerHeld() { self.releaseHandled() }
@@ -864,7 +1158,8 @@ final class Engine: NSObject, ObservableObject {
     }
 
     func mouseUp() {
-        mouseUpAt = now
+        mouseUpAt = mouseDragObserved ? now : 0
+        mouseDownPoint = nil
         if handled != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in self?.releaseHandled() } }
     }
 
@@ -888,10 +1183,214 @@ final class Engine: NSObject, ObservableObject {
         }
     }
 
+    // MARK: Composited focus changes
+
+    var compositorStatus: FocusCompositor.Readiness {
+        compositor.readiness(enabled: config.compositeSlides && animationMs > 10,
+                             scene: activeKey.flatMap { compositeScene($0) })
+    }
+
+    func refreshCompositorPermission() {
+        objectWillChange.send()
+        warmComposite(force: true)
+    }
+
+    private func resetComposite() {
+        clearQueuedNavigation()
+        compositor.cancel()
+        compositor.invalidate()
+    }
+
+    private func windowRecords() -> [[String: Any]] {
+        CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+    }
+
+    private func serverFrame(_ record: [String: Any]) -> Rect? {
+        guard let bounds = record[kCGWindowBounds as String] as? [String: Any],
+              let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { return nil }
+        return Rect(rect)
+    }
+
+    private func compositeScene(_ key: StripKey) -> FocusScene? {
+        guard running, !frozen, boot == nil, visible[key.display] == key, displays.count == 1,
+              let d = display(key.display),
+              let displayID = d.screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
+              let s = strips[key], (2...9).contains(s.strip.windows.count) else { return nil }
+        if let scene = compositor.scene, scene.key == key, Set(scene.windows.map(\.id)) == Set(s.strip.windows) {
+            return scene
+        }
+        var pieces = [FocusWindow]()
+        for id in s.strip.windows {
+            guard let w = windows[id], w.state == .tiled, let slot = s.slots[id] else { return nil }
+            let size = w.written ?? w.original
+            pieces.append(FocusWindow(id: id, pid: w.app.pid, slot: slot.rect.rounded,
+                                      captureSize: CGSize(width: size.w, height: size.h)))
+        }
+        return FocusScene(key: key, display: displayID, viewport: d.area, windows: pieces)
+    }
+
+    private func foreignWindowCovers(_ scene: FocusScene, records: [[String: Any]]) -> Bool {
+        let managed = Set(scene.windows.map(\.id))
+        let selfPID = ProcessInfo.processInfo.processIdentifier
+        var foreground = [Rect]()
+        for record in records where record[kCGWindowLayer as String] as? Int == 0 {
+            guard let id = record[kCGWindowNumber as String] as? WindowID,
+                  let frame = serverFrame(record), frame.w > 24, frame.h > 24,
+                  frame.intersects(scene.viewport) else { continue }
+            if managed.contains(id) {
+                if foreground.contains(where: { $0.intersects(frame) }) { return true }
+            } else if record[kCGWindowOwnerPID as String] as? pid_t != selfPID {
+                foreground.append(frame)
+            }
+        }
+        return false
+    }
+
+    private func warmComposite(force: Bool = false) {
+        guard config.compositeSlides, animationMs > 10, !compositor.active, !animating,
+              force || now - captureProbe > 0.42, CGPreflightScreenCaptureAccess(),
+              let key = activeKey, let scene = compositeScene(key) else { return }
+        captureProbe = now
+        let records = windowRecords()
+        let covered = foreignWindowCovers(scene, records: records)
+        compositor.reportCovered(covered)
+        if !covered { compositor.warm(scene) }
+    }
+
+    private func startComposite(_ w: ManagedWindow) -> Bool {
+        guard let state = strips[w.key] else { return false }
+        var destination = compositor.activeKey == w.key ? compositor.layout ?? state.strip : state.strip
+        guard destination.setFocus(w.id) else { return false }
+        return startComposite(w.key, destination: destination)
+    }
+
+    /// Both scrolling and layout changes are planned before the real windows receive new geometry.
+    private func startComposite(_ key: StripKey, destination: Strip) -> Bool {
+        guard config.compositeSlides, animationMs > 10, swipeKey == nil, handled == nil,
+              !focusedFloat(on: key), let state = strips[key], let scene = compositeScene(key),
+              state.settled || compositor.activeKey == key else { return false }
+
+        let source = state.strip
+        let viewport = scene.viewport
+        let oldSlots = source.slots(), newSlots = destination.slots()
+        guard Set(oldSlots.keys) == Set(newSlots.keys) else { return false }
+        let scrollOnly = oldSlots == newSlots && source.grid == nil && destination.grid == nil
+        let from = compositionFrames(source, keepOffscreen: scrollOnly, viewport: viewport)
+        let to = compositionFrames(destination, keepOffscreen: scrollOnly, viewport: viewport)
+        let changed = Set(from.keys).union(to.keys).contains { id in
+            guard let a = from[id], let b = to[id] else { return true }
+            return a != b && (a.intersects(viewport) || b.intersects(viewport))
+        }
+        guard changed || compositor.active else { return false }
+
+        let needed: Set<WindowID>
+        if scrollOnly {
+            let left = min(source.scroll, destination.scroll)
+            let swept = Rect(viewport.x + left, viewport.y, viewport.w + abs(destination.scroll - source.scroll), viewport.h)
+            needed = Set(oldSlots.filter { !$0.value.hidden && $0.value.rect.intersects(swept) }.keys)
+        } else {
+            needed = Set(from.keys).union(to.keys)
+        }
+        if !compositor.active {
+            let records = windowRecords()
+            guard !foreignWindowCovers(scene, records: records) else { return false }
+            let actual = Dictionary(uniqueKeysWithValues: records.compactMap { row -> (WindowID, Rect)? in
+                guard let id = row[kCGWindowNumber as String] as? WindowID,
+                      let frame = serverFrame(row) else { return nil }
+                return (id, frame)
+            })
+            for (id, frame) in from where frame.intersects(viewport) && state.shown[id]?.visible == true {
+                guard let real = actual[id], clipped(real, to: viewport).isClose(to: clipped(frame, to: viewport), tolerance: 2)
+                else { return false }
+            }
+        }
+        let started = compositor.begin(scene: scene, initial: from, destination: to, required: needed,
+                                       layout: destination, duration: animationMs / 1000)
+        if started {
+            focusTicket += 1
+            focusTarget = nil
+            heldFocus = nil
+            refreshOverlays()
+        }
+        return started
+    }
+
+    private func compositionFrames(_ strip: Strip, keepOffscreen: Bool, viewport: Rect) -> [WindowID: Rect] {
+        let tabbed = strip.grid == nil ? Set(strip.columns.filter(\.tabbed).flatMap { column in
+            column.windows.filter { $0 != column.activeWindow }
+        }) : []
+        return strip.slots().reduce(into: [:]) { frames, entry in
+            let (id, slot) = entry
+            let rect = slot.rect(atScroll: strip.scroll).rounded
+            if !slot.hidden, !tabbed.contains(id), keepOffscreen || rect.intersects(viewport) {
+                frames[id] = rect
+            }
+        }
+    }
+
+    private func landComposite(key: StripKey, layout: Strip, revision: Int) {
+        guard let id = layout.focusedWindow, compositor.target == id,
+              let w = windows[id], w.key == key else { resetComposite(); return }
+        let showingTabs = strips[key]?.strip.columns.map(\.tabbed) != layout.columns.map(\.tabbed)
+        committingComposite = true
+        change(key, animated: false) { $0 = layout }
+        committingComposite = false
+        if layout.grid != nil, let state = strips[key] { raiseGrid(state) }
+        focus(id)
+        if showingTabs { raiseFocused() }
+        let attempt = focusTicket
+        checkCompositeFocus(w, revision: revision, ticket: attempt, remaining: 16)
+    }
+
+    private func checkCompositeFocus(_ w: ManagedWindow, revision: Int, ticket: Int, remaining: Int) {
+        guard remaining > 0, focusTicket == ticket, compositor.active, compositor.target == w.id else { return }
+        w.app.focusedWindow { [weak self, weak w] id in
+            guard let self, let w, self.focusTicket == ticket, self.compositor.active else { return }
+            if id == w.id && NSWorkspace.shared.frontmostApplication?.processIdentifier == w.app.pid {
+                self.compositor.confirm(w.id, revision: revision)
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.028) { [weak self, weak w] in
+                    guard let w else { return }
+                    self?.checkCompositeFocus(w, revision: revision, ticket: ticket, remaining: remaining - 1)
+                }
+            }
+        }
+    }
+
+    private func compositeBoundsMatch(_ key: StripKey) -> Bool {
+        guard let s = strips[key], s.settled, let d = display(key.display) else { return false }
+        let records = windowRecords()
+        let actual = Dictionary(uniqueKeysWithValues: records.compactMap { row -> (WindowID, Rect)? in
+            guard let id = row[kCGWindowNumber as String] as? WindowID, let frame = serverFrame(row) else { return nil }
+            return (id, frame)
+        })
+        let destination = s.shown.filter { $0.value.visible && $0.value.frame.intersects(d.area) }
+        guard !destination.isEmpty else { return false }
+        for (id, place) in destination {
+            guard let real = actual[id] else { return false }
+            if !clipped(real, to: d.area).isClose(to: clipped(place.frame, to: d.area), tolerance: 1.5) { return false }
+        }
+        return true
+    }
+
+    private func clipped(_ frame: Rect, to viewport: Rect) -> Rect {
+        let x = max(frame.x, viewport.x), y = max(frame.y, viewport.y)
+        return Rect(x, y, max(0, min(frame.maxX, viewport.maxX) - x), max(0, min(frame.maxY, viewport.maxY) - y))
+    }
+
+    #if DEBUG
+    func compositorClick(_ id: WindowID) -> Bool { compositor.click(id) }
+    var compositorSurface: Int? { compositor.surfaceNumber }
+    #endif
+
     // MARK: Layout and animation
 
     /// Every edit to a strip goes through here: it re-lays the row and eases windows from where they are now.
     private func change(_ key: StripKey, animated: Bool = true, _ edit: (inout Strip) -> Void) {
+        if !committingComposite {
+            clearQueuedNavigation()
+            compositor.cancel()
+        }
         guard let s = state(key) else { return }
         edit(&s.strip)
         s.slots = s.strip.slots()
@@ -941,11 +1440,14 @@ final class Engine: NSObject, ObservableObject {
         defer { let t = now - began; tickStats = (tickStats.count + 1, tickStats.total + t, moving ? max(tickStats.worst, t) : tickStats.worst)
             if t > 0.004 { slowTicks.append(String(format: "%.1fms: strips %.1f border %.1f finish %.1f", t * 1000, (stepped - began) * 1000, (bordered - stepped) * 1000, (now - bordered) * 1000)) } }
         #endif
-        guard everyoneArrived() else { return }
+        // If a write has waited nearly a frame, let the other apps keep this refresh.
+        let interval = link.targetTimestamp - link.timestamp
+        let frameTime = interval > 0 ? interval : link.duration
+        guard everyoneArrived(within: min(0.030, frameTime * 0.8)) else { return }
         // A skipped step is made up for in the next one, so a slide never turns into slow motion. Only a real stall is not.
         let dt = lastTick == 0 ? link.duration : min(link.timestamp - lastTick, 0.05)
+        beat = lastTick == 0 ? 0 : min(frameTime / 2, 0.010)
         lastTick = link.timestamp
-        beat = min(link.duration / 2, 0.010)
         var busy = false
         for key in visible.values {
             guard let s = strips[key], !s.settled else { continue }
@@ -964,15 +1466,15 @@ final class Engine: NSObject, ObservableObject {
             focusTarget = (h.id, now + 0.45)
             if !busy || now - h.since > 0.6 { handOver(h.id, h.ticket) }
         }
-        if !busy { ticker?.isPaused = true; refreshOverlays(); verifySoon() }
+        if !busy { ticker?.isPaused = true; refreshOverlays(); verifySoon(); warmComposite() }
     }
 
-    private func everyoneArrived() -> Bool {
+    private func everyoneArrived(within patience: Double) -> Bool {
         var arrived = true
         for (pid, app) in pace {
             if excused.contains(pid) { if app.caughtUp { excused.remove(pid) }; continue }
             let late = app.waiting
-            if late > Self.patience { excused.insert(pid) } else if late > 0 { arrived = false }
+            if late >= patience { excused.insert(pid) } else if late > 0 { arrived = false }
         }
         if arrived { pace.removeAll(keepingCapacity: true) }
         return arrived
@@ -1028,7 +1530,26 @@ final class Engine: NSObject, ObservableObject {
             guard self.running, !self.frozen, !self.animating, self.handled == nil, !self.pointerHeld() else { return }
             for key in self.visible.values {
                 guard let s = self.strips[key] else { continue }
-                for (id, p) in s.shown where p.visible { if let w = self.windows[id] { self.verify(w, key, s) } }
+                for (id, placement) in s.shown {
+                    guard let w = self.windows[id] else { continue }
+                    if placement.visible { self.verify(w, key, s) }
+                    else { self.verifyParked(w, key, s) }
+                }
+            }
+        }
+    }
+
+    private func verifyParked(_ w: ManagedWindow, _ key: StripKey, _ s: StripState) {
+        guard let requested = w.written, w.retries < 3 else { return }
+        w.app.frame(of: w.id) { [weak self] real in
+            guard let self, let real, self.running, !self.frozen, s.settled, self.windows[w.id] === w,
+                  self.visible[key.display] == key, s.shown[w.id]?.visible == false, w.written == requested else { return }
+            if abs(real.x - requested.x) <= 3 && abs(real.y - requested.y) <= 3 {
+                w.retries = 0
+            } else {
+                w.retries += 1
+                w.app.post(w.id, requested, resize: false)
+                self.verifySoon()
             }
         }
     }
@@ -1036,15 +1557,26 @@ final class Engine: NSObject, ObservableObject {
     private func verify(_ w: ManagedWindow, _ key: StripKey, _ s: StripState) {
         w.app.frame(of: w.id) { [weak self] f in
             guard let self, let f, let sent = w.written, s.settled, self.windows[w.id] === w, w.state == .tiled, self.handled == nil else { return }
-            if f.w > sent.w + 2, s.strip.grid == nil, s.strip.learnMinimum(w.id, width: f.w) {
+            let display = self.display(key.display)
+            let fitsHorizontally = display.map { sent.x >= $0.full.x && sent.maxX <= $0.full.maxX } ?? true
+            let atDestination = abs(f.x - sent.x) <= 3 && abs(f.y - sent.y) <= 3
+            if f.w > sent.w + 2, fitsHorizontally, atDestination, s.strip.grid == nil,
+               s.strip.learnMinimum(w.id, width: f.w) {
                 w.written = f
-                self.change(key) { _ in }
-            } else if (abs(f.h - sent.h) > 2 || abs(f.w - sent.w) > 2) && w.sizeRetries < 3 && !w.trimmed {
+                self.change(key, animated: false) { _ in }
+            } else if w.sizeRetries < 3,
+                      (!w.trimmed && abs(f.w - sent.w) > 2 || abs(f.h - sent.h) > 2) {
+                // A horizontal edge can limit width, but it must not keep a grid's height.
+                // Let the next settled read check a rejected or delayed size write.
                 w.sizeRetries += 1
                 w.app.post(w.id, sent, resize: true); self.verifySoon()
             } else if abs(f.x - sent.x) > 3 || abs(f.y - sent.y) > 3 {
                 w.retries += 1
-                if w.retries <= 4 { w.app.post(w.id, sent, resize: true); self.verifySoon() } else {
+                if w.retries <= 4 {
+                    // A position correction alone should not trigger a full layout in the app.
+                    w.app.post(w.id, sent, resize: abs(f.h - sent.h) > 2 || abs(f.w - sent.w) > 2)
+                    self.verifySoon()
+                } else {
                     // It will not stay put, so stop fighting it and let it float.
                     self.unmanageable.insert(w.app.name)
                     self.forcedFloat.insert(w.id); w.state = .floating
@@ -1061,7 +1593,7 @@ final class Engine: NSObject, ObservableObject {
     // MARK: Overlays
 
     private func refreshBorder() {
-        guard config.border, let id = focused, handled != id, let w = windows[id], w.state == .tiled,
+        guard !compositor.active, config.border, let id = focused, handled != id, let w = windows[id], w.state == .tiled,
               visible[w.key.display] == w.key, let p = strips[w.key]?.shown[id], p.visible else { return border.hide() }
         // A border can never keep perfect time with another app's window, so it steps aside while things move.
         if strips[w.key]?.settled == false { border.conceal() } else { border.show(p.frame, over: id) }
@@ -1070,6 +1602,7 @@ final class Engine: NSObject, ObservableObject {
 
     private func refreshOverlays() {
         guard running else { return }
+        if compositor.active { border.hide(); shade.hide(); miniMap.hideNow(); return }
         refreshBorder(); border.restack()
         refreshTabs(moving: false)
         if config.dim > 0, let id = focused, let w = windows[id], visible[w.key.display] == w.key, let d = display(w.key.display) {
@@ -1144,6 +1677,13 @@ final class Engine: NSObject, ObservableObject {
         func box(_ r: Rect) -> [String: Any] { ["x": r.x, "y": r.y, "width": r.w, "height": r.h] }
         return [
             "running": running,
+            "motion": ["status": compositorStatus.rawValue, "active": compositor.active, "queued": queuedNavigation != nil,
+                       "starts": compositor.starts, "reversals": compositor.reversals,
+                       "completed": compositor.completed, "timeouts": compositor.timedOut,
+                       "startMs": compositor.lastStartMilliseconds, "handoffMs": compositor.lastHandoffMilliseconds,
+                       "captureFailure": compositor.lastCaptureFailure, "target": compositor.target ?? 0,
+                       "lastLanded": compositor.lastLanded, "preparedWindows": compositor.preparedCount,
+                       "lastTimeout": compositor.lastTimeout],
             "strips": strips.map { k, s -> [String: Any] in
                 ["display": k.display, "space": k.space, "visible": visible[k.display] == k, "scroll": s.strip.scroll,
                  "layout": s.strip.grid?.rawValue ?? "strip",

@@ -30,13 +30,16 @@ If `XDG_CONFIG_HOME` is set for the app, the file is at `$XDG_CONFIG_HOME/sash/s
 - `"on-overflow"`: centre it when it does not fit on screen beside the column you came from.
 - `"always"`: keep the focused column in the middle.
 
+Clicking a fully visible tiled window keeps the viewport in place. Clicking a partially visible window slides the row together when the window images are ready. Focus shortcuts, the mouse wheel, trackpad gestures on release and layout commands use the same transition. Repeat a shortcut to change the destination during the animation.
+
 ## Look
 
 `[look]`
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `animation_ms` | `260` | How long a slide takes, in milliseconds. 0 to 1000. 0 turns motion off. |
+| `animation_ms` | `260` | Duration of slide and layout animations, in milliseconds. 0 to 1000. 0 turns motion off. |
+| `composite_slides` | `true` | Animate clicks, focus commands, and layout changes on a single display. Uses Screen Recording permission. The row moves directly if a window image is unavailable. |
 | `focus_border` | `true` | Draw a border around the focused window. |
 | `border_width` | `3` | Border thickness, in points. 1 to 12. |
 | `border_color` | `""` | A hex colour such as `"#4C7DFF"`. Empty follows the system accent colour. |
@@ -49,7 +52,8 @@ If `XDG_CONFIG_HOME` is set for the app, the file is at `$XDG_CONFIG_HOME/sash/s
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `option_scroll` | `true` | Hold ⌥ and scroll to slide the strip. |
+| `option_scroll` | `true` | Hold ⌥ and scroll to move along the strip. |
+| `live_swipe` | `false` | Move the real windows during a trackpad gesture. By default the transition starts when the gesture ends. |
 | `finger_swipe` | `0` | Slide the strip with `3` or `4` fingers. 0 is off. Free the matching macOS gesture first. Not tested on real hardware yet. |
 | `natural_direction` | `true` | The strip follows your fingers. `false` reverses it. |
 | `scroll_speed` | `1` | How far the strip moves for each swipe. 0.2 to 4. |

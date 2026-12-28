@@ -38,17 +38,16 @@ Each display and Space has one strip: a row of columns, wider than the screen. A
 ## What happens when you press a key
 
 1. macOS matches the hot key and tells Sash. Links, `sashctl` and the board join here, as the same `Command`.
-2. `Engine.run` applies the command to the strip on the active display.
-3. The strip works out a slot for every window and where the viewport should rest.
-4. A display link steps the springs once per screen refresh and works out each window's frame.
-5. Frames that changed go to each app's `AppProxy`.
-6. When everything is at rest, the display link pauses. That is why Sash uses no CPU when idle.
+2. `Engine.run` computes the next strip on the active display. The strip works out a slot for every window and where the viewport should rest.
+3. When window snapshots are available, `FocusCompositor` animates them together on a temporary surface. Another input can change the destination while the animation is running.
+4. Sash asks each app to move or resize its windows and verifies the final geometry and focus before removing the surface.
+5. If the transition cannot use snapshots, Sash updates the real windows directly. Live swipes and other existing spring animations still use the display link, which pauses when the strip is at rest.
 
 ## Slow apps
 
 Accessibility calls wait for the other app to answer. So each app has its own queue, and a mailbox that keeps only the newest frame for each window. A slow app skips steps. It does not hold up the others.
 
-To keep neighbours together, each step waits for every app to start on the last one, but for 30 milliseconds at most. After that the row moves on, and the slow app follows at its own speed. Nobody waits for an app that is laying out a new size.
+To keep neighbours together, each step waits for every app to start on the last one, for up to 80% of one refresh interval, capped at 30 milliseconds. After that the row moves on, and the slow app follows at its own speed. Nobody waits for an app that is laying out a new size.
 
 Some apps refuse to go below a certain width. Sash remembers that width and gives the column the room it needs.
 

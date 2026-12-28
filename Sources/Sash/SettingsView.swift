@@ -158,6 +158,27 @@ struct SettingsView: View {
             Section {
                 slider("Slide time", c.animationMs, "look", "animation_ms", 0...600, step: 20) { $0 == 0 ? "Off" : "\(Int($0)) ms" }.disabled(reduceMotion)
             } header: { Text("Motion") } footer: { if reduceMotion { Text("Reduce Motion is on in macOS, so windows go straight to their places.") } }
+            Section {
+                Toggle("Animate window transitions", isOn: bool(c.compositeSlides, "look", "composite_slides"))
+                    .disabled(reduceMotion)
+                switch engine.compositorStatus {
+                case .permissionRequired:
+                    Button("Allow Screen Recording") {
+                        _ = CGRequestScreenCaptureAccess()
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+                            NSWorkspace.shared.open(url)
+                        }
+                        engine.refreshCompositorPermission()
+                    }
+                case .ready: Text("Ready").foregroundStyle(.secondary)
+                case .preparing: Text("Preparing window images").foregroundStyle(.secondary)
+                case .unsupported: Text("Current layout uses direct movement").foregroundStyle(.secondary)
+                case .captureUnavailable: Text("Window images unavailable").foregroundStyle(.secondary)
+                case .disabled: EmptyView()
+                }
+            } footer: {
+                Text("Window clicks, shortcuts and layout changes share one animation. Images stay in memory. If an image is unavailable, windows move directly.")
+            }
         }
     }
 
@@ -201,6 +222,7 @@ struct SettingsView: View {
                 }
             }
             Section {
+                Toggle("Move windows during a swipe", isOn: bool(c.liveSwipe, "input", "live_swipe"))
                 Toggle("Natural direction", isOn: bool(c.naturalSwipe, "input", "natural_direction"))
                 slider("Speed", c.scrollSpeed, "input", "scroll_speed", 0.2...4, step: 0.1) { String(format: "%.1f×", $0) }
             }

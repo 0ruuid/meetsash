@@ -102,7 +102,12 @@ final class AppProxy {
                 if e != .success && e != .notificationAlreadyRegistered { ok = false }
                 if e == .cannotComplete { break }   // no answer: asking for the rest would only wait again
             }
-            if ok || attempt >= 12 { done(ok) } else {
+            if ok || attempt >= 12 {
+                // Some apps report a window being ordered out only to observers on the app itself.
+                // Keep the per-window subscription too for apps that don't support this one.
+                AXObserverAddNotification(self.observer!, self.ax, kAXUIElementDestroyedNotification as CFString, me)
+                done(ok)
+            } else {
                 self.queue.asyncAfter(deadline: .now() + 0.1 * Double(attempt + 1)) { self.observe(attempt: attempt + 1, done) }
             }
         }
@@ -252,8 +257,14 @@ final class AppProxy {
             if batch.isEmpty { draining = false }
             os_unfair_lock_unlock(&lock)
             if batch.isEmpty { return }
-            for (id, w) in batch {
+            for (id, pending) in batch {
                 guard let e = elements[id] else { continue }
+                // An earlier window in this batch may have blocked. Use the latest position
+                // but keep a pending resize, even if the newer request only moved the window.
+                os_unfair_lock_lock(&lock)
+                let newer = mailbox.removeValue(forKey: id)
+                os_unfair_lock_unlock(&lock)
+                let w = newer.map { Write(frame: $0.frame, resize: pending.resize || $0.resize) } ?? pending
                 #if DEBUG
                 let t = CACurrentMediaTime()
                 defer { let ms = (CACurrentMediaTime() - t) * 1000; if w.resize { sizes.append(ms) } else { moves.append(ms) } }

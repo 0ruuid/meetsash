@@ -16,13 +16,18 @@ def ctl(*a):
     while d := c.recv(65536): out += d
     return out.decode()
 def settle(least=0.0, most=2.0):
-    """Waits until nothing has moved for three looks in a row."""
-    start, last, same = time.time(), None, 0
-    while time.time() - start < most:
-        now = (ctl("list"), real())
-        same = same + 1 if now == last else 0
-        if same >= 2 and time.time() - start >= least: return
-        last = now; time.sleep(0.015)
+    """Waits for pending transitions and three matching samples of real window frames."""
+    start, last, same = time.monotonic(), None, 0
+    while time.monotonic() - start < most:
+        data = state()
+        motion = data.get("motion", {})
+        busy = motion.get("active") or motion.get("queued")
+        now = (data, real())
+        same = same + 1 if not busy and now == last else 0
+        if same >= 2 and time.monotonic() - start >= least: return
+        last = None if busy else now
+        time.sleep(0.015)
+    raise AssertionError(f"window layout did not settle after {most} seconds: {motion}")
 def send(tag, words): ask(f"send {tag} {words}"); settle(0.35)
 def state(): return json.loads(ctl("list"))
 def strip():
@@ -127,7 +132,11 @@ s0 = strip()["scroll"]; ctl("test", "scroll", "10", "-40", "plain"); settle(0.4)
 ctl("test", "scroll", "60", "90", "option"); settle(0.8); check("swiping back stops at the start", strip()["scroll"] == 0, strip()["scroll"]); matches("swipe back")
 
 def drag(t, x, *move):
-    ctl("test", "mouse", "down", str(x), "60"); send(t[0], " ".join(move)); ctl("test", "mouse", "up", str(x), "60"); settle(0.5)
+    ctl("test", "mouse", "down", str(x - 20), "60")
+    ctl("test", "mouse", "drag", str(x), "60")
+    send(t[0], " ".join(move))
+    ctl("test", "mouse", "up", str(x), "60")
+    settle(0.5)
 do("layout", "strip"); do("focus", "first"); t = titles()[0][0]
 drag(t, 1400, "place", t, "900"); check("dragging a title bar reorders", titles()[0][0] != t and [t] in titles(), (t, titles())); matches("drag")
 do("focus", "first"); t = titles()[0][0]
@@ -160,6 +169,19 @@ print("     over 4 ms:", len(slow), *slow[:12], sep="\n       ")
 check("no animation step takes a whole 60 Hz frame", float(avg) < 2 and float(worst) < 16, worst)
 print(f"     idle CPU {idle:.1f}%, CPU while sliding nonstop {busy:.1f}%, memory {rss:.0f} MB")
 check("idle uses no CPU", idle < 0.5, idle)
+
+# Some apps take a window off screen without destroying it, even for the last window.
+send("B", "unmin B1"); settle(0.8)
+remaining = [c[0] for c in titles() if c[0].startswith("B")]
+check("multiple windows before withdrawal", len(remaining) == 4, titles())
+for t in remaining:
+    order = titles()
+    do("jump", str(order.index([t]) + 1), wait=0.6)
+    check("focused before withdrawal " + t, focus() == t, focus())
+    send("B", "out " + t)
+    settle(0.45)
+    check("withdrawn window leaves the strip " + t, titles() == [c for c in order if c != [t]], titles())
+matches("withdraw")
 
 originals = {}
 for l in open(WORK + "/before"):

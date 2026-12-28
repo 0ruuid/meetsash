@@ -3,13 +3,56 @@ import AppKit
 let a = CommandLine.arguments
 if a[1] == "send" {
     DistributedNotificationCenter.default().postNotificationName(.init("sash.fixture.\(a[2])"), object: a[3], userInfo: nil, deliverImmediately: true)
-} else if a[1] == "frames" { frames() } else {
+} else if a[1] == "arrow" {
+    let key: CGKeyCode = a[2] == "left" ? 123 : 124
+    guard CGPreflightPostEventAccess(), let source = CGEventSource(stateID: .combinedSessionState) else { exit(1) }
+    source.localEventsSuppressionInterval = 0
+    let keys: [(CGKeyCode, Bool, CGEventFlags)] = [
+        (59, true, .maskControl), (58, true, [.maskControl, .maskAlternate]),
+        (key, true, [.maskControl, .maskAlternate]), (key, false, [.maskControl, .maskAlternate]),
+        (58, false, .maskControl), (59, false, [])
+    ]
+    for (code, down, flags) in keys {
+        guard let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down) else { exit(1) }
+        if code == 58 || code == 59 { event.type = .flagsChanged }
+        // Include the device flags for the left Control and Option keys.
+        let control = flags.contains(.maskControl) ? UInt64(0x0001) : 0
+        let option = flags.contains(.maskAlternate) ? UInt64(0x0020) : 0
+        event.flags = CGEventFlags(rawValue: flags.rawValue | control | option)
+        event.post(tap: .cghidEventTap)
+        usleep(5_000)
+    }
+} else if a[1] == "wheel" {
+    guard let event = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1,
+                              wheel1: Int32(a[2])!, wheel2: 0, wheel3: 0) else { exit(1) }
+    event.flags = .maskAlternate
+    event.post(tap: .cghidEventTap)
+} else if a[1] == "move" {
+    let point = CGPoint(x: Double(a[2])!, y: Double(a[3])!)
+    CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+} else if a[1] == "click" {
+    let point = CGPoint(x: Double(a[2])!, y: Double(a[3])!)
+    CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+    usleep(15_000)
+    for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+        guard let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left) else { exit(1) }
+        event.setIntegerValueField(.mouseEventClickState, value: 1)
+        event.post(tap: .cghidEventTap)
+        usleep(12_000)
+    }
+} else if a[1] == "display-width" { print(NSScreen.screens.first?.frame.maxX ?? 0) }
+else if a[1] == "frames" { frames() } else {
     // "serve": answers one line at a time, which saves starting a process for every look.
     setvbuf(stdout, nil, _IOLBF, 0)
     while let line = readLine() {
         let p = line.split(separator: " ", maxSplits: 2).map(String.init)
         switch p[0] {
         case "send": DistributedNotificationCenter.default().postNotificationName(.init("sash.fixture.\(p[1])"), object: p[2], userInfo: nil, deliverImmediately: true)
+        case "order":
+            let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as! [[String: Any]]
+            for w in list where (w["kCGWindowOwnerName"] as? String ?? "").hasPrefix("SashFixture") && w["kCGWindowLayer"] as? Int == 0 {
+                print(w["kCGWindowNumber"]!)
+            }
         case "front":
             let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as! [[String: Any]]
             print(list.first { $0["kCGWindowLayer"] as? Int == 0 && !($0["kCGWindowOwnerName"] as? String ?? "").hasPrefix("Sash ") && $0["kCGWindowOwnerName"] as? String != "Sash" }?["kCGWindowOwnerName"] ?? "")

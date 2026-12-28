@@ -57,16 +57,25 @@ def act(name, *steps, together=False):
         if waits: print(f"  {name:12} {app}  starts after {mid(waits):3.0f} (worst {max(waits):3.0f}) ms   freeze {mid(freezes):3.0f} (worst {max(freezes):3.0f}) ms   {mid(rates):2.0f} moves a second   lands after {mid(lands):4.0f} ms")
 
 for t, w in (("A", "open 700 500"), ("B", "open 800 500"), ("A", "open 700 500")): send(t, w)
-ctl("width", "0.5"); ctl("match"); time.sleep(0.8)
+ctl("width", "0.5"); ctl("width", "match"); time.sleep(0.8)
 SCREEN, GAP = max(w["frame"]["x"] for c in row()["columns"] for w in c["windows"]) + 5, 8
 modes = {"light": "0 0 0", "busy": "10 80 200", "very-busy": "28 160 300"}
 E, W = ("focus", "east"), ("focus", "west")
+def usage():
+    cpu, rss = subprocess.check_output(["ps", "-o", "cputime=,rss=", "-p", os.environ["SASH"]], text=True).split()
+    minutes, seconds = cpu.split(":")
+    return int(minutes) * 60 + float(seconds), int(rss) / 1024
+
 for mode in os.environ.get("MODES", "light busy").split():
     print(mode); send("B", "heavy " + modes[mode])
     ctl("focus", "first"); time.sleep(0.9)
+    started = time.monotonic()
+    initial, _ = usage()
     act("steps", *[(0.75, *E)] * 4, *[(0.75, *W)] * 4)
     act("quick right", *[(0.13, *E)] * 4, (0.6, *E), together=True); act("quick left", *[(0.13, *W)] * 4, (0.6, *W), together=True)
     act("swipes", (1.1, "test", "scroll", "40", "-30", "option"), (1.1, "test", "scroll", "40", "30", "option"))
+    cpu, rss = usage()
+    print(f"  slides: CPU {(cpu - initial) / (time.monotonic() - started) * 100:.1f}%, memory {rss:.1f} MB")
     act("layouts", *[(0.9, "layout", g) for g in ("2", "3", "4", "strip")])
     act("widths", *[(0.8, "width", r) for r in ("0.75", "0.33", "1", "0.5")])
 n, avg, worst = ctl("test", "stats").split(); print(f"{n} animation steps in Sash, {avg} ms average, {worst} ms worst")
