@@ -35,7 +35,33 @@ final class FeedbackDraft: ObservableObject {
         return "Sash \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"), macOS \(v.majorVersion).\(v.minorVersion).\(v.patchVersion), \(arm == 1 ? "Apple silicon" : "Intel"), \(displays) display\(displays == 1 ? "" : "s")"
     }()
 
+    static var displaySetup: String {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        let macOS = "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
+        var arm: Int32 = 0, size = MemoryLayout<Int32>.size
+        sysctlbyname("hw.optional.arm64", &arm, &size, nil, 0)
+        let count = NSScreen.screens.count
+        let displays = count == 1 ? L10n.text("%lld display", count) : L10n.text("%lld displays", count)
+        return L10n.text("Sash %1$@, macOS %2$@, %3$@, %4$@", Updater.current, macOS, arm == 1 ? L10n.text("Apple silicon") : "Intel", displays)
+    }
+
     var canSend: Bool { stage == .writing && !form.isEmpty && form.tooLongBy == 0 }
+
+    private static func relayError(_ message: String?) -> String {
+        switch message {
+        case "Feedback is not set up yet.": L10n.text("Feedback is not set up yet.")
+        case "Feedback cannot be sent from this site.": L10n.text("Feedback cannot be sent from this site.")
+        case "The pictures are too large.": L10n.text("The pictures are too large.")
+        case "The message could not be read.": L10n.text("The message could not be read.")
+        case "Write a message first.": L10n.text("Write a message first.")
+        case "The message is too long.": L10n.text("The message is too long.")
+        case "Check the email address.": L10n.text("Check the email address.")
+        case "Send \(Feedback.mostPictures) pictures at most.": L10n.text("Send %lld pictures at most.", Feedback.mostPictures)
+        case "Only JPEG, PNG and WebP pictures can be sent.": L10n.text("Only JPEG, PNG and WebP pictures can be sent.")
+        case "That is a lot of messages. Try again in ten minutes.": L10n.text("That is a lot of messages. Try again in ten minutes.")
+        default: L10n.text("The message did not get through. Try again in a moment.")
+        }
+    }
 
     // MARK: Pictures
 
@@ -52,13 +78,13 @@ final class FeedbackDraft: ObservableObject {
     func add(_ sources: [Source]) {
         guard stage == .writing, !sources.isEmpty else { return }
         let room = Feedback.mostPictures - pictures.count
-        trouble = sources.count > room ? "\(Feedback.mostPictures) pictures is the most you can send." : nil
+        trouble = sources.count > room ? L10n.text("%lld pictures is the most you can send.", Feedback.mostPictures) : nil
         guard room > 0 else { return }
         DispatchQueue.global(qos: .userInitiated).async {
             let made = sources.prefix(room).map(Self.shrink)
             DispatchQueue.main.async {
                 self.pictures = Array((self.pictures + made.compactMap { $0 }).prefix(Feedback.mostPictures))
-                if made.contains(where: { $0 == nil }) { self.trouble = "That picture could not be read." }
+                if made.contains(where: { $0 == nil }) { self.trouble = L10n.text("That picture could not be read.") }
             }
         }
     }
@@ -89,7 +115,7 @@ final class FeedbackDraft: ObservableObject {
     func pretend(sent: Bool) {
         form.message = "When I press ⌃⌥→ quickly, the row stops for a moment on the third window."; form.email = "robin@example.com"
         pictures = ["day-back", "day-mid"].compactMap(Art.picture).map { Picture(data: Data(), image: NSImage(cgImage: $0, size: .zero)) }
-        trouble = "You are offline. Your message is still here."
+        trouble = L10n.text("You are offline. Your message is still here.")
         if sent { stage = .sent }
     }
     #endif
@@ -98,7 +124,7 @@ final class FeedbackDraft: ObservableObject {
 
     func send() {
         guard canSend, let relay = Self.relay else { return }
-        guard form.emailLooksRight else { trouble = "Check the email address, or leave it empty."; return }
+        guard form.emailLooksRight else { trouble = L10n.text("Check the email address, or leave it empty."); return }
         var f = form
         f.about = tellsSetup ? Self.setup : ""; f.pictures = pictures.map(\.data)
         let boundary = "sash-\(UUID().uuidString)"
@@ -113,7 +139,7 @@ final class FeedbackDraft: ObservableObject {
             DispatchQueue.main.async {
                 if code == 200 { self.stage = .sent; self.pictures = []; return }
                 self.stage = .writing
-                self.trouble = (error as? URLError)?.code == .notConnectedToInternet ? "You are offline. Your message is still here." : says ?? "The message did not get through. Try again in a moment."
+                self.trouble = (error as? URLError)?.code == .notConnectedToInternet ? L10n.text("You are offline. Your message is still here.") : Self.relayError(says)
             }
         }.resume()
         session.finishTasksAndInvalidate()
@@ -129,7 +155,7 @@ final class FeedbackWindow: NSWindow {
     init(_ d: FeedbackDraft) {
         draft = d
         super.init(contentRect: NSRect(origin: .zero, size: FeedbackView.size), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
-        title = "Send feedback"; titleVisibility = .hidden; titlebarAppearsTransparent = true; isReleasedWhenClosed = false
+        title = L10n.text("Send feedback"); titleVisibility = .hidden; titlebarAppearsTransparent = true; isReleasedWhenClosed = false
         let drop = DropArea(frame: NSRect(origin: .zero, size: FeedbackView.size)), host = NSHostingView(rootView: FeedbackView(draft: d) { [weak self] in self?.close() })
         drop.draft = d
         host.sizingOptions = []; host.frame = drop.bounds; host.autoresizingMask = [.width, .height]
@@ -195,8 +221,8 @@ struct FeedbackView: View {
         ZStack(alignment: .top) {
             Scenery(cable: 0.52, cabins: "bd", scale: 0.25, speed: 13, mid: 0.36, front: 0.15, deep: 1.25)
             VStack(spacing: 1) {
-                Heading("Tell us", em: "how it goes", size: 33)
-                Text("It goes straight to the people who make Sash.").font(.system(size: 13.5))
+                Heading(styled: L10n.text("Tell us |how it goes"), size: 33)
+                Text(L10n.text("It goes straight to the people who make Sash.")).font(.system(size: 13.5))
             }.foregroundStyle(.white).padding(.top, 22)
         }.frame(height: 164).clipped()
     }
@@ -208,7 +234,7 @@ struct FeedbackView: View {
                     Button { draft.form.kind = k } label: { HStack(spacing: 7) { Glyph(k.glyph, size: 16); Text(k.name) } }
                         .buttonStyle(Choice(on: draft.form.kind == k)).accessibilityAddTraits(draft.form.kind == k ? .isSelected : [])
                 }
-            }.frame(maxWidth: .infinity).accessibilityElement(children: .contain).accessibilityLabel("What is it about?")
+            }.frame(maxWidth: .infinity).accessibilityElement(children: .contain).accessibilityLabel(L10n.text("What is it about?"))
 
             field(on: writing) {
                 MessageBox(text: $draft.form.message, focused: $writing, label: draft.form.kind.asks) { draft.add($0) }
@@ -216,7 +242,7 @@ struct FeedbackView: View {
                         if draft.form.message.isEmpty { Text(draft.form.kind.asks).font(.system(size: 14)).foregroundStyle(.secondary).padding(EdgeInsets(top: 11, leading: 13, bottom: 0, trailing: 13)).allowsHitTesting(false).accessibilityHidden(true) }
                     }
                     .overlay(alignment: .bottomTrailing) {
-                        if draft.form.tooLongBy > 0 { Text("\(draft.form.tooLongBy) too many").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color.brandWarning).padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(Color.tile)).padding(6) }
+                        if draft.form.tooLongBy > 0 { Text(L10n.text("%lld too many", draft.form.tooLongBy)).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color.brandWarning).padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(Color.tile)).padding(6) }
                     }
             }.frame(maxHeight: .infinity)
 
@@ -224,24 +250,24 @@ struct FeedbackView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 field(on: emailOn) {
-                    TextField("Email", text: $draft.form.email, prompt: Text("Your email")).labelsHidden().textFieldStyle(.plain).font(.system(size: 14)).focused($emailOn)
+                    TextField(L10n.text("Email"), text: $draft.form.email, prompt: Text(L10n.text("Your email"))).labelsHidden().textFieldStyle(.plain).font(.system(size: 14)).focused($emailOn)
                         .textContentType(.emailAddress).padding(.horizontal, 13).frame(height: 38)
                 }
-                Text("Only if you would like a reply.").font(.system(size: 12)).foregroundStyle(.secondary).padding(.leading, 13)
+                Text(L10n.text("Only if you would like a reply.")).font(.system(size: 12)).foregroundStyle(.secondary).padding(.leading, 13)
             }
 
             Toggle(isOn: $draft.tellsSetup) {
-                VStack(alignment: .leading, spacing: 1) { Text("Include my setup").font(.system(size: 13)); Text(FeedbackDraft.setup).font(.system(size: 12)).foregroundStyle(.secondary) }.padding(.leading, 3)
+                VStack(alignment: .leading, spacing: 1) { Text(L10n.text("Include my setup")).font(.system(size: 13)); Text(FeedbackDraft.displaySetup).font(.system(size: 12)).foregroundStyle(.secondary) }.padding(.leading, 3)
             }.toggleStyle(.checkbox).padding(.leading, 4)
 
             HStack(spacing: 10) {
                 Group {
                     if let t = draft.trouble { HStack(spacing: 7) { Glyph(.notice, size: 17, lit: .brandWarning); Text(t).fixedSize(horizontal: false, vertical: true) }.foregroundStyle(Color.brandWarning) }
-                    else { Text("Only what you see here is sent.").foregroundStyle(.secondary) }
+                    else { Text(L10n.text("Only what you see here is sent.")).foregroundStyle(.secondary) }
                 }.font(.system(size: 12.5)).frame(maxWidth: .infinity, alignment: .leading)
                 Button { draft.send() } label: {
-                    HStack(spacing: 8) { if draft.stage == .sending { ProgressView().controlSize(.small).colorScheme(.dark) }; Text(draft.stage == .sending ? "Sending" : "Send feedback") }
-                }.buttonStyle(Pill()).keyboardShortcut(.return, modifiers: .command).disabled(!draft.canSend).help("⌘ Return")
+                    HStack(spacing: 8) { if draft.stage == .sending { ProgressView().controlSize(.small).colorScheme(.dark) }; Text(draft.stage == .sending ? L10n.text("Sending") : L10n.text("Send feedback")) }
+                }.buttonStyle(Pill()).keyboardShortcut(.return, modifiers: .command).disabled(!draft.canSend).help(L10n.text("⌘ Return"))
             }.frame(height: 40)
         }
         .disabled(draft.stage == .sending)
@@ -254,11 +280,11 @@ struct FeedbackView: View {
             ForEach(draft.pictures) { p in
                 Image(nsImage: p.image).resizable().scaledToFill().frame(width: 88, height: 62).clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Color.outline, lineWidth: 2))
-                    .accessibilityLabel("Picture")
+                    .accessibilityLabel(L10n.text("Picture"))
                     .overlay(alignment: .topTrailing) {
                         Button { draft.pictures.removeAll { $0.id == p.id }; draft.trouble = nil } label: {
                             Glyph(.close, size: 9, lit: nil).foregroundStyle(.white).frame(width: 20, height: 20).background(Circle().fill(Color.outline)).overlay(Circle().strokeBorder(.white, lineWidth: 1.5)).contentShape(Circle())
-                        }.buttonStyle(.plain).offset(x: 7, y: -7).accessibilityLabel("Remove picture")
+                        }.buttonStyle(.plain).offset(x: 7, y: -7).accessibilityLabel(L10n.text("Remove picture"))
                     }.transition(still ? .opacity : .scale(scale: 0.8).combined(with: .opacity))
             }
             if draft.pictures.count < Feedback.mostPictures { AddPictures(alone: draft.pictures.isEmpty, action: choose) }
@@ -272,8 +298,8 @@ struct FeedbackView: View {
             Button(action: action) {
                 HStack(spacing: 10) {
                     Glyph(.picture, size: 21)
-                    if alone { VStack(alignment: .leading, spacing: 1) { Text("Add pictures").font(.system(size: 13.5, weight: .medium)); Text("Choose, drop or paste up to \(Feedback.mostPictures).").font(.system(size: 12)).foregroundStyle(.secondary) } }
-                    else { Text("Add another").font(.system(size: 13, weight: .medium)) }
+                    if alone { VStack(alignment: .leading, spacing: 1) { Text(L10n.text("Add pictures")).font(.system(size: 13.5, weight: .medium)); Text(L10n.text("Choose, drop or paste up to %lld.", Feedback.mostPictures)).font(.system(size: 12)).foregroundStyle(.secondary) } }
+                    else { Text(L10n.text("Add another")).font(.system(size: 13, weight: .medium)) }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tile.opacity(over ? 1 : 0.5)))
@@ -292,29 +318,29 @@ struct FeedbackView: View {
         ZStack(alignment: .top) {
             Scenery(cable: 0.56, cabins: "cea", scale: 0.56, speed: 40, towers: true, mid: 0.25, front: 0.14, deep: 1.25)
             VStack(spacing: 10) {
-                Heading("Thank", em: "you", size: 50)
-                Text(draft.form.email.isEmpty ? "Your message has arrived." : "Your message has arrived.\nIf we have an answer or a question, we will email you.").font(.system(size: 15)).lineSpacing(3)
-                Button("Done", action: close).buttonStyle(Pill(kind: .light)).keyboardShortcut(.defaultAction).padding(.top, 10)
+                Heading(styled: L10n.text("Thank |you"), size: 50)
+                Text(draft.form.email.isEmpty ? L10n.text("Your message has arrived.") : L10n.text("Your message has arrived.\nIf we have an answer or a question, we will email you.")).font(.system(size: 15)).lineSpacing(3)
+                Button(L10n.text("Done"), action: close).buttonStyle(Pill(kind: .light)).keyboardShortcut(.defaultAction).padding(.top, 10)
             }.foregroundStyle(.white).multilineTextAlignment(.center).padding(.top, 78)
         }
     }
 
     private func choose() {
         let p = NSOpenPanel()
-        p.allowedContentTypes = [.image]; p.allowsMultipleSelection = true; p.message = "Choose up to \(Feedback.mostPictures - draft.pictures.count) pictures."; p.prompt = "Add"
+        p.allowedContentTypes = [.image]; p.allowsMultipleSelection = true; p.message = L10n.text("Choose up to %lld pictures.", Feedback.mostPictures - draft.pictures.count); p.prompt = L10n.text("Add")
         let done = { (r: NSApplication.ModalResponse) in if r == .OK { draft.add(p.urls.map(FeedbackDraft.Source.file)) } }
         if let w = NSApp.keyWindow as? FeedbackWindow { p.beginSheetModal(for: w, completionHandler: done) } else { done(p.runModal()) }
     }
 }
 
 private extension Feedback.Kind {
-    var name: String { switch self { case .problem: "Problem"; case .idea: "Idea"; case .other: "Something else" } }
+    var name: String { switch self { case .problem: L10n.text("Problem"); case .idea: L10n.text("Idea"); case .other: L10n.text("Something else") } }
     var glyph: Glyph.Name { switch self { case .problem: .notice; case .idea: .open; case .other: .chat } }
     var asks: String {
         switch self {
-        case .problem: "What happened, and what were you doing just before?"
-        case .idea: "What would you like Sash to do?"
-        case .other: "What is on your mind?"
+        case .problem: L10n.text("What happened, and what were you doing just before?")
+        case .idea: L10n.text("What would you like Sash to do?")
+        case .other: L10n.text("What is on your mind?")
         }
     }
 }

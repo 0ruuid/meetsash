@@ -247,21 +247,21 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     func openAtLogin(_ on: Bool) {
         opensAtLogin = on
         do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }; loginError = nil } catch {
-            loginError = "macOS did not accept that: \(error.localizedDescription)"
+            loginError = L10n.text("macOS did not accept that: %@", error.localizedDescription)
         }
         refreshChecks()
     }
 
     /// Links the bundled tool into ~/.local/bin, which needs no administrator password.
     func installCLI() {
-        guard let tool = Bundle.main.url(forAuxiliaryExecutable: "sashctl") else { cliMessage = "sashctl is missing from this copy of Sash."; return }
+        guard let tool = Bundle.main.url(forAuxiliaryExecutable: "sashctl") else { cliMessage = L10n.text("sashctl is missing from this copy of Sash."); return }
         let bin = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin"), link = bin.appendingPathComponent("sashctl")
         do {
             try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
             if (try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) != nil { try FileManager.default.removeItem(at: link) }
             try FileManager.default.createSymbolicLink(at: link, withDestinationURL: tool)
-            cliMessage = "Installed at ~/.local/bin/sashctl. Add ~/.local/bin to your PATH if your shell cannot find it."
-        } catch { cliMessage = "Could not install: \(error.localizedDescription)" }
+            cliMessage = L10n.text("Installed at ~/.local/bin/sashctl. Add ~/.local/bin to your PATH if your shell cannot find it.")
+        } catch { cliMessage = L10n.text("Could not install: %@", error.localizedDescription) }
     }
 
     // MARK: Windows
@@ -289,10 +289,10 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     /// Sash shows no menu bar, but without these items ⌘C, ⌘V and the rest do nothing in its text fields.
     private func addMenu() {
         guard NSApp.mainMenu == nil else { return }
-        let bar = NSMenu(), edit = NSMenu(title: "Edit"), window = NSMenu(title: "Window")
-        for (title, action, key) in [("Undo", Selector(("undo:")), "z"), ("Redo", Selector(("redo:")), "Z"), ("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"),
-                                     ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")] { edit.addItem(withTitle: title, action: action, keyEquivalent: key) }
-        window.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        let bar = NSMenu(), edit = NSMenu(title: L10n.text("Edit")), window = NSMenu(title: L10n.text("Window"))
+        for (title, action, key) in [(L10n.text("Undo"), Selector(("undo:")), "z"), (L10n.text("Redo"), Selector(("redo:")), "Z"), (L10n.text("Cut"), #selector(NSText.cut(_:)), "x"), (L10n.text("Copy"), #selector(NSText.copy(_:)), "c"),
+                                     (L10n.text("Paste"), #selector(NSText.paste(_:)), "v"), (L10n.text("Select All"), #selector(NSText.selectAll(_:)), "a")] { edit.addItem(withTitle: title, action: action, keyEquivalent: key) }
+        window.addItem(withTitle: L10n.text("Close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         // The first menu is always the app's own.
         for m in [NSMenu(), edit, window] { let i = NSMenuItem(); i.submenu = m; bar.addItem(i) }
         NSApp.mainMenu = bar

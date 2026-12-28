@@ -99,11 +99,17 @@ enum Art {
 /// A large heading. One word may lean, as on the website.
 struct Heading: View {
     var text: String, em = "", size = 34.0
-    init(_ text: String, em: String = "", size: Double = 34) { self.text = text; self.em = em; self.size = size }
+    init(_ text: String, em: String = "", size: Double = 34) { self.text = text + (em.isEmpty ? "" : " "); self.em = em; self.size = size }
+
+    /// The separator marks where the italic part begins. Its spacing belongs to the translation.
+    init(styled phrase: String, size: Double) {
+        let parts = phrase.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
+        text = parts.first.map(String.init) ?? ""; em = parts.count == 2 ? String(parts[1]) : ""; self.size = size
+    }
 
     private func face(_ n: String) -> Font { Art.hasType ? .custom("NewsreaderSash-\(n)", fixedSize: size) : .system(size: size * 0.92, design: .serif) }
     var body: some View {
-        (Text(text + (em.isEmpty ? "" : " ")).font(face("Regular")) + Text(em).font(face("Italic")))
+        (Text(text).font(face("Regular")) + Text(em).font(face("Italic")))
             .tracking(-0.025 * size).accessibilityAddTraits(.isHeader)
     }
 }
@@ -239,7 +245,7 @@ struct KeyCaps: View {
     var body: some View {
         let dark = scheme == .dark
         HStack(spacing: 4) {
-            ForEach(Array(chord.caps.enumerated()), id: \.offset) { _, k in
+            ForEach(Array(chord.displayCaps.enumerated()), id: \.offset) { _, k in
                 Text(k).font(.system(size: 12, weight: .medium)).foregroundStyle(dark ? .white : Color.ink).frame(minWidth: 12)
                     .padding(.horizontal, 5).frame(height: 21)
                     .background {
@@ -250,6 +256,6 @@ struct KeyCaps: View {
             }
         }
         .padding(.bottom, 2)
-        .accessibilityElement(children: .ignore).accessibilityLabel(chord.spoken)
+        .accessibilityElement(children: .ignore).accessibilityLabel(chord.displaySpoken)
     }
 }
