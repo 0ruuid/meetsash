@@ -2,6 +2,33 @@ import type { Release } from "./types";
 
 export const releases: Release[] = [
   {
+    version: "1.2.1",
+    date: "2026-12-28",
+    title: "Put things where you want them",
+    added: [
+      { icon: "station", text: "**Drag to the top.** Take a window to the top of the screen, drop it on a layout, and the others fill in around it. ⌃⌥ Return does the same from the keyboard." },
+      { icon: "stack", text: "**Drop it anywhere.** Drop a window on the middle of another to share its place as tabs, or lower down to stack it. A light shows where it will land." },
+      { icon: "map", text: "**The map.** ⌃⌥ M shows every window on every display and desktop. Type a few letters to find one, or drag it to another row." },
+      { icon: "saved", text: "**Setups.** Save a row under a name, and open it again with one key. Apps that are closed start by themselves." },
+      { icon: "aside", text: "**Slide it all aside.** ⌃⌥ D clears the screen so you can see the desktop. Press it again and everything returns." },
+      { icon: "display", text: "**More than one display.** Go to the next display with ⌃⌥ G, or drag windows across. Unplug a display and plug it back in, and its row comes back as it was." },
+    ],
+    improved: [
+      { icon: "keys", text: "**Type sooner.** In apps that answer quickly, the next window takes your typing right after the shortcut, not after the slide. [See the numbers](https://github.com/Proxyy587/meetsash/blob/main/docs/benchmarks.md)." },
+      { icon: "check", text: "**Quieter on screen.** The mini-map, tabs and layouts now sit on plain frosted glass, in light and dark." },
+    ],
+    fixed: [
+      "Windows no longer jump to another display while you rearrange displays in System Settings.",
+      "Sending a floating window to the next display now works, and it keeps its size.",
+      "A shortcut you chose yourself always wins over a new one that uses the same keys.",
+    ],
+    notes: [
+      "Second displays are tested with a virtual one on one Mac, not yet with a real monitor.",
+      "A setup saves window titles on your Mac, so Sash can tell two windows of one app apart. Nothing else saves them.",
+      "Still not tested on real hardware: Intel Macs, and three- or four-finger swipes.",
+    ],
+  },
+  {
     version: "1.2.0",
     date: "2026-12-28",
     title: "Updates by itself",

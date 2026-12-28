@@ -159,10 +159,62 @@ private func strip(_ n: Int, ratio: Double = 0.5, _ edit: (inout LayoutOptions) 
 
     @Test func dropReorders() {
         var s = strip(4, ratio: 0.25)
-        s.drop(1, atScreenX: 1590)
+        s.drop(1, at: s.drop(for: 1, x: 1590, y: 500)!)
         #expect(s.windows == [2, 3, 4, 1] && s.focusedWindow == 1)
-        s.drop(1, atScreenX: 5)
+        s.drop(1, at: s.drop(for: 1, x: 5, y: 500)!)
         #expect(s.windows == [1, 2, 3, 4])
+        // Straight across by the title bar reorders, even over the middle of another window.
+        let f = s.frames()[3]!.frame
+        #expect(s.drop(for: 1, x: f.midX + 9, y: f.y + 12) == .column(2) && s.drop(for: 1, x: f.midX - 9, y: f.y + 12) == .column(1))
+        // Back where it came from.
+        let own = s.frames()[1]!.frame
+        #expect(s.drop(for: 1, x: own.midX, y: own.midY) == nil && s.drop(for: 1, x: own.maxX + 6, y: own.midY) == nil)
+    }
+
+    @Test func dropSharesAPlace() {
+        var s = strip(4, ratio: 0.25)
+        let f = s.frames()[3]!.frame
+        #expect(s.drop(for: 1, x: f.midX, y: f.midY) == .tabs(3) && s.marker(for: .tabs(3), moving: 1) == f)
+        s.drop(1, at: .tabs(3))
+        #expect(s.columns.map(\.windows) == [[2], [3, 1], [4]] && s.columns[1].tabbed && s.focusedWindow == 1)
+        // A tab pulled between two columns gets one of its own.
+        let g = s.frames()[4]!.frame
+        s.drop(1, at: s.drop(for: 1, x: g.maxX - 5, y: g.midY)!)
+        #expect(s.columns.map(\.windows) == [[2], [3], [4], [1]] && !s.columns[1].tabbed)
+        // Underneath, and then above.
+        let h = s.frames()[2]!.frame
+        #expect(s.drop(for: 1, x: h.midX, y: h.maxY - 20) == .below(2))
+        s.drop(1, at: .below(2))
+        #expect(s.columns[0].windows == [2, 1] && !s.columns[0].tabbed)
+        s.drop(4, at: .above(1))
+        #expect(s.columns.map(\.windows) == [[2, 4, 1], [3]] && s.focusedWindow == 4)
+        // Nowhere new: right under the window it is already under.
+        let two = s.frames()[2]!.frame
+        #expect(s.drop(for: 4, x: two.midX, y: two.maxY - 4) == nil)
+    }
+
+    @Test func dropInALayoutTradesPlaces() {
+        var s = strip(4)
+        s.applyGrid(.four)
+        let to = s.frames()[4]!.frame
+        #expect(s.drop(for: 1, x: to.midX, y: to.midY) == .swap(4) && s.marker(for: .swap(4), moving: 1) == to)
+        s.drop(1, at: .swap(4))
+        #expect(s.gridWindows == [4, 2, 3, 1] && s.focusedWindow == 1 && s.windows == [1, 2, 3, 4])
+    }
+
+    @Test func layoutsTakeAWindowWhereYouWantIt() {
+        for g in GridShape.allCases { for cell in 0..<g.slots { for w in 1...8 as ClosedRange<WindowID> {
+            var s = strip(8)
+            s.applyGrid(g, placing: w, in: cell)
+            #expect(s.grid == g && s.gridWindows.count == g.slots && s.gridWindows[cell] == w && s.focusedWindow == w)
+        } } }
+        var s = strip(2); s.applyGrid(.six, placing: 1, in: 5)
+        #expect(s.gridWindows == [2, 1])
+        // A window from another display joins the layout, or ends it when there is no room.
+        s.insertColumn(Column(9, width: .ratio(0.5)), at: 2); s.admit(9)
+        #expect(s.gridWindows == [2, 1, 9])
+        s.applyGrid(.two); s.insertColumn(Column(10, width: .ratio(0.5)), at: 0); s.admit(10)
+        #expect(s.grid == nil && s.focusedWindow == 10)
     }
 
     @Test func landingRestsOnAColumnEdgeAndFocusesIt() {
@@ -230,7 +282,7 @@ private func strip(_ n: Int, ratio: Double = 0.5, _ edit: (inout LayoutOptions) 
                 case 10: s.leaveGrid()
                 case 11: s.cycleWidth()
                 case 12: s.toggleFullWidth()
-                case 13: if let w = alive.randomElement() { s.drop(w, atScreenX: .random(in: -100...1700)) }
+                case 13: if let w = alive.randomElement() { if let d = s.drop(for: w, x: .random(in: -100...1700), y: .random(in: -50...1000)) { #expect(s.marker(for: d, moving: w) != nil); s.drop(w, at: d) } }
                 case 14: s.land(at: .random(in: -500...9000))
                 case 15: if let w = alive.randomElement() { s.adopt(w, width: .random(in: 100...2000), height: .random(in: 50...900)) }
                 case 16: if let w = alive.randomElement() { s.setFocus(w) }
@@ -293,6 +345,9 @@ private func strip(_ n: Int, ratio: Double = 0.5, _ edit: (inout LayoutOptions) 
         #expect(Command(words: ["layout", "2+1"]) == .grid(.leftStack))
         #expect(Command(words: ["width", "9"]) == nil)
         #expect(Command(words: ["rm"]) == nil)
+        #expect(Command(words: ["focus", "display"]) == .focusDisplay && Command(words: ["tuck"]) == .tuck)
+        #expect(Command(words: ["setup", "3"]) == .setup(3) && Command(words: ["setup", "open", "Deep", "Work"]) == .setupNamed("Deep Work"))
+        #expect(Command(words: ["setup"]) == nil && Command(words: ["setup", "open"]) == nil)
         #expect(Command(words: []) == nil)
     }
     @Test func urls() {
@@ -315,7 +370,7 @@ private func strip(_ n: Int, ratio: Double = 0.5, _ edit: (inout LayoutOptions) 
     }
     @Test func everyActionIsListedOnce() {
         #expect(Set(ShortcutAction.all.map(\.id)).count == ShortcutAction.all.count)
-        #expect(ShortcutAction.all.allSatisfy { ["Focus", "Arrange", "Width", "Layouts"].contains($0.section) })
+        #expect(ShortcutAction.all.allSatisfy { ["Focus", "Arrange", "Width", "Layouts", "Setups"].contains($0.section) })
     }
     @Test func noStyleHasConflicts() {
         for s in ShortcutStyle.allCases { var c = Config(); c.style = s; #expect(c.conflicts().isEmpty, "\(s)") }

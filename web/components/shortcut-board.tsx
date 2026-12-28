@@ -20,12 +20,14 @@ const MODS: Record<Mod, string> = { ctrl: "ControlLeft", alt: "AltLeft", shift: 
 /** The right-hand modifiers count as the left ones. */
 const side = (c: string) => c.replace(/^(Control|Alt|Shift|Meta)Right$/, "$1Left");
 /** What it plays by itself until someone takes over. */
-const TOUR = ["focus-right", "focus-right", "cycle-width", "stack", "tabs", "unstack", "move-left", "float", "float", "layout-2+1", "layout-6", "layout-strip", "match-widths", "jump-9", "focus-first"];
+const TOUR = ["focus-right", "focus-right", "cycle-width", "stack", "tabs", "unstack", "move-left", "float", "float", "layout-2+1", "layout-6", "layout-strip", "map", "tuck", "tuck", "setup-1", "match-widths", "jump-9", "focus-first"];
 /** Things you do with the pointer. `as` is the action that looks the same. */
 const HAND: { id: string; as: string; title: string; how: React.ReactNode }[] = [
   { id: "hand-scroll", as: "slide", title: "Slide the row", how: <><Keys keys={["alt"]} /> and two fingers</> },
   { id: "hand-wheel", as: "focus-right", title: "One column at a time", how: <><Keys keys={["alt"]} /> and a mouse wheel</> },
-  { id: "hand-title", as: "move-right", title: "Reorder", how: "Drag a title bar" },
+  { id: "hand-title", as: "move-right", title: "Reorder", how: "Drag a title bar sideways" },
+  { id: "hand-tabs", as: "stack", title: "Share a place", how: "Drop it on another window" },
+  { id: "hand-top", as: "layout-2+1", title: "Pick a layout", how: "Drag to the top" },
   { id: "hand-edge", as: "cycle-width", title: "Any width you like", how: "Drag a window edge" },
 ];
 
@@ -182,7 +184,7 @@ export function ShortcutBoard() {
     onPointerLeave: () => clearTimeout(wait.current), onFocus: (e: React.FocusEvent) => { if (e.target.matches(":focus-visible")) run(id); }, onClick: () => { clearTimeout(wait.current); run(id); },
   });
   const item = (on: boolean, codes: string[]) => `flex w-full items-center justify-between gap-4 rounded-full px-4 py-2 text-left text-[16px] transition-[color,opacity] duration-200 ${on ? "text-ink" : "text-body"} ${fits(codes) ? "" : "opacity-30"}`;
-  const jumps = shown.filter(r => r.id.startsWith("jump-"));
+  const numbered = /^(jump|setup)-/;
 
   return (
     <div className="mt-9 gap-x-12 lg:mx-[calc((100%-min(1280px,100vw-56px))/2)] lg:grid lg:grid-cols-[minmax(340px,410px)_minmax(0,1fr)] xl:gap-x-16">
@@ -209,13 +211,13 @@ export function ShortcutBoard() {
         <div ref={list} className="relative isolate mt-8 lg:-mx-4">
           <span ref={pill} aria-hidden className="absolute inset-x-0 top-0 -z-10 rounded-full bg-white opacity-0 shadow-panel transition-[transform,opacity] duration-[380ms] ease-spring motion-reduce:transition-none" />
           {SECTIONS.map(section => {
-            const list = shown.filter(r => r.section === section && !r.id.startsWith("jump-")), nine = section === "Focus" ? jumps : [];
+            const list = shown.filter(r => r.section === section && !numbered.test(r.id)), nine = shown.filter(r => r.section === section && numbered.test(r.id));
             return list.length + nine.length > 0 && (
               <section key={section} className="mb-9">
                 <h2 className="px-4 font-display text-[26px] tracking-[-0.02em] text-ink">{section}</h2>
                 <ul className="mt-1.5">
                   {list.map(r => <li key={r.id}><button type="button" data-row={r.id} {...listen(r.id)} className={item(r.id === now, r.codes)}>{r.title}<Keys keys={r.keys} /></button></li>)}
-                  {nine.length > 0 && <li className={`px-4 py-2 text-[16px] transition-opacity duration-200 ${fits(nine[0].codes) ? "" : "opacity-30"}`}><span className="flex items-center justify-between gap-4">Focus a column by number<Keys keys={nine[0].keys.slice(0, -1)} /></span><span className="mt-2 flex flex-wrap justify-end gap-1.5">{nine.map(r => <button key={r.id} type="button" aria-label={`${r.title}: ${spoken(r.keys)}`} {...listen(r.id)} className={`cap size-8! ${r.id === now ? "bg-deep! text-white!" : ""}`}>{r.keys.at(-1)}</button>)}</span></li>}
+                  {nine.length > 0 && <li className={`px-4 py-2 text-[16px] transition-opacity duration-200 ${fits(nine[0].codes) ? "" : "opacity-30"}`}><span className="flex items-center justify-between gap-4">{section === "Setups" ? "Open a saved setup" : "Focus a column by number"}<Keys keys={nine[0].keys.slice(0, -1)} /></span><span className="mt-2 flex flex-wrap justify-end gap-1.5">{nine.map(r => <button key={r.id} type="button" aria-label={`${r.title}: ${spoken(r.keys)}`} {...listen(r.id)} className={`cap size-8! ${r.id === now ? "bg-deep! text-white!" : ""}`}>{r.keys.at(-1)}</button>)}</span></li>}
                 </ul>
               </section>
             );

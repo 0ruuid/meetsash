@@ -19,6 +19,9 @@ public struct Column: Equatable, Codable, Sendable {
     }
     public var activeWindow: WindowID { windows[min(max(active, 0), windows.count - 1)] }
 
+    /// Leaves a window out. The column may end up empty.
+    public mutating func drop(_ id: WindowID) { remove(id) }
+
     mutating func insert(_ id: WindowID, at i: Int) {
         let average = weights.isEmpty ? 1 : weights.reduce(0, +) / Double(weights.count)
         windows.insert(id, at: i); weights.insert(average, at: i)
@@ -218,9 +221,7 @@ public struct Strip: Sendable {
         guard !contains(id) else { return }
         let w: ColumnWidth = options.defaultWidth > 0 ? .ratio(options.defaultWidth) : .points(min(max(width, 80), usableWidth))
         insertColumn(Column(id, width: w), at: columns.isEmpty ? 0 : focus + 1, focusIt: focusIt)
-        if let g = grid {
-            if gridWindows.count < g.slots { gridWindows.append(id) } else { leaveGrid() }
-        }
+        admit(id)
     }
 
     public mutating func insertColumn(_ c: Column, at index: Int, focusIt: Bool = true) {
@@ -378,18 +379,101 @@ public struct Strip: Sendable {
         return true
     }
 
-    /// Drops a dragged window's column where the pointer let go. `x` is in screen coordinates.
-    public mutating func drop(_ id: WindowID, atScreenX x: Double) {
+    /// What letting go of a dragged window does.
+    public enum Drop: Equatable, Sendable {
+        /// Between two columns. The number counts columns to its left, leaving out one that holds only the dragged window.
+        case column(Int)
+        case below(WindowID), above(WindowID)
+        case tabs(WindowID)
+        /// Trades places inside a layout.
+        case swap(WindowID)
+    }
+
+    /// Where a window dragged to this point of the screen would go. Nil means back where it came from.
+    /// Along the top of a column and near its sides it goes beside it, so dragging straight across reorders the row.
+    /// Over the middle the two share one place as tabs, and over the lower part it is stacked underneath.
+    public func drop(for id: WindowID, x px: Double, y py: Double) -> Drop? {
+        let slots = slots()
+        if grid != nil {
+            guard let over = gridWindows.first(where: { slots[$0]?.rect.contains(px, py) == true }), over != id, gridWindows.contains(id) else { return nil }
+            return .swap(over)
+        }
+        let x = px - area.x - options.gapOuter + scroll, xs = offsets()
+        if let own = slots[id]?.rect(atScroll: scroll), own.contains(px, py) { return nil }
+        for (i, c) in columns.enumerated() where c.windows != [id] {
+            let w = width(of: c), part = (x - xs[i]) / w
+            guard part > 0.25, part < 0.75, w > 0 else { continue }
+            if c.tabbed {
+                let r = slots[c.activeWindow]!.rect
+                if py > r.y + r.h * 0.22, !c.windows.contains(id) { return .tabs(c.activeWindow) }
+                break
+            }
+            guard let r = c.windows.firstIndex(where: { slots[$0].map { py < $0.rect.maxY + options.gapInner } ?? false }) else { break }
+            let over = c.windows[r], box = slots[over]!.rect, down = (py - box.y) / box.h
+            if over == id { return nil }
+            if down > 0.68 { return c.windows.indices.contains(r + 1) && c.windows[r + 1] == id ? nil : .below(over) }
+            if down > 0.22 { return .tabs(over) }
+            if r > 0 { return c.windows[r - 1] == id ? nil : .above(over) }
+            break
+        }
+        var to = 0, alone: Int?
+        for (i, c) in columns.enumerated() {
+            if c.windows == [id] { alone = i } else if x > xs[i] + width(of: c) / 2 { to += 1 }
+        }
+        return alone == to ? nil : .column(to)
+    }
+
+    public mutating func drop(_ id: WindowID, at place: Drop) {
+        if case .swap(let other) = place {
+            guard let a = gridWindows.firstIndex(of: id), let b = gridWindows.firstIndex(of: other) else { return }
+            gridWindows.swapAt(a, b)
+            _ = setFocus(id)
+            return
+        }
+        leaveGrid()
         guard let from = columnIndex(of: id) else { return }
-        let content = x - area.x - options.gapOuter + scroll
-        let xs = offsets()
-        var to = 0
-        for i in columns.indices where i != from && content > xs[i] + width(of: columns[i]) / 2 { to += 1 }
-        let c = columns.remove(at: from)
-        columns.insert(c, at: to)
-        focus = to
-        columns[to].active = columns[to].windows.firstIndex(of: id) ?? 0
+        let old = columns[from]
+        /// Takes the window out, with its column if nobody else is in it.
+        func lift() { columns[from].remove(id); if columns[from].windows.isEmpty { columns.remove(at: from) } }
+        switch place {
+        case .column(let i):
+            lift()
+            let alone = old.windows == [id]
+            focus = min(max(i, 0), columns.count)
+            columns.insert(alone ? old : Column(id, width: old.width), at: focus)
+        case .below(let other), .above(let other), .tabs(let other):
+            guard other != id, contains(other) else { return }
+            lift()
+            guard let c = columnIndex(of: other), let r = columns[c].windows.firstIndex(of: other) else { return }
+            var at = r + 1
+            if case .above = place { at = r }
+            columns[c].insert(id, at: at)
+            columns[c].active = at
+            if case .tabs = place { columns[c].tabbed = true }
+            focus = c
+        case .swap: break
+        }
         reveal()
+    }
+
+    /// The part of the screen to light up for a drop.
+    public func marker(for place: Drop, moving id: WindowID) -> Rect? {
+        let slots = slots()
+        func box(_ w: WindowID) -> Rect? { slots[w]?.rect(atScroll: scroll) }
+        switch place {
+        case .swap(let w): return box(w)
+        case .tabs(let w): return box(w)
+        case .below(let w): return box(w).map { Rect($0.x, $0.midY, $0.w, $0.h / 2) }
+        case .above(let w): return box(w).map { Rect($0.x, $0.y, $0.w, $0.h / 2) }
+        case .column(let i):
+            let xs = offsets(), left = area.x + options.gapOuter - scroll
+            let others = columns.indices.filter { columns[$0].windows != [id] }
+            let x: Double
+            if others.indices.contains(i) { x = left + xs[others[i]] - options.gapInner / 2 }
+            else if let last = others.last { x = left + xs[last] + width(of: columns[last]) + options.gapInner / 2 }
+            else { return Rect(area.x + options.gapOuter, area.y + options.gapOuter, usableWidth, usableHeight) }
+            return Rect(min(max(x - 3, area.x + 1), area.maxX - 7), area.y + options.gapOuter, 6, usableHeight)
+        }
     }
 
     /// Stacks the focused column into the one on its left (or right, when there is nothing on the left).
@@ -517,6 +601,20 @@ public struct Strip: Sendable {
         if f >= start + g.slots { start = f - g.slots + 1 }
         grid = g
         gridWindows = Array(all[start..<min(all.count, start + g.slots)])
+    }
+
+    /// A layout with one window in a cell of your choice. The others fill in around it.
+    public mutating func applyGrid(_ g: GridShape, placing id: WindowID, in cell: Int) {
+        guard contains(id) else { return }
+        // Already in this layout: only the two of them trade places.
+        if grid != g || !gridWindows.contains(id) { leaveGrid(); _ = setFocus(id); applyGrid(g) } else { _ = setFocus(id) }
+        if let i = gridWindows.firstIndex(of: id) { gridWindows.swapAt(i, min(max(cell, 0), gridWindows.count - 1)) }
+    }
+
+    /// Lets a window that just joined the row into the layout on top of it, or puts the layout away when that is full.
+    public mutating func admit(_ id: WindowID) {
+        guard let g = grid, contains(id), !gridWindows.contains(id) else { return }
+        if gridWindows.count < g.slots { gridWindows.append(id) } else { leaveGrid() }
     }
 
     public mutating func leaveGrid() {

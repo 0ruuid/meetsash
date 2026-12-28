@@ -26,6 +26,9 @@ Each display and Space has one strip: a row of columns, wider than the screen. A
 | `Sash/Keyboard.swift` | System hot keys and keyboard layouts |
 | `Sash/Gestures.swift` | ⌥ scrolling and finger swipes |
 | `Sash/Overlays.swift` | Focus border, dimming, mini-map and tab bars |
+| `Sash/Station.swift` | The layout picker at the top of the screen, and the light that shows where a window will land |
+| `Sash/Map.swift` | The map of every window, where setups are saved too |
+| `Sash/Setups.swift` | Saves setups and opens them again |
 | `Sash/Board.swift` | The menu-bar board |
 | `Sash/FeedbackView.swift` | The feedback window. It posts to our website, which passes messages to Discord, see [feedback.md](feedback.md) |
 | `Sash/SettingsView.swift` | The Settings window |
@@ -41,8 +44,14 @@ Each display and Space has one strip: a row of columns, wider than the screen. A
 2. `Engine.run` applies the command to the strip on the active display.
 3. The strip works out a slot for every window and where the viewport should rest.
 4. A display link steps the springs once per screen refresh and works out each window's frame.
-5. Frames that changed go to each app's `AppProxy`.
+5. Frames that changed go to each app's `AppProxy`. A sleeping display link takes up to two refreshes to wake, so the first two steps do not wait for it.
 6. When everything is at rest, the display link pauses. That is why Sash uses no CPU when idle.
+
+## Who gets the keyboard, and when
+
+Some apps freeze for a moment when they get the keyboard. If that happens during a slide, their window stops halfway. So Sash measures how long each app keeps it waiting around a change of focus. Apps that keep answering get the keyboard first, and the row waits for that, for 50 milliseconds at most. Then all windows leave together. Apps that froze lately, and apps Sash has not measured yet, get it when the row lands. When you hold a key down, the windows you only pass do not get it at all.
+
+[benchmarks.md](benchmarks.md) has the numbers, and `scripts/bench.sh` measures them again.
 
 ## Slow apps
 
@@ -56,6 +65,12 @@ Some apps refuse to go below a certain width. Sash remembers that width and give
 
 macOS does not let an app move a window completely off screen. Sash leaves a thin sliver at the edge of the same display, and picks an edge that does not touch another one.
 
+## Displays
+
+Each display has its own row for every Space. When displays are plugged in, unplugged or moved, macOS shuffles windows for a moment. Sash hears about it before it starts, and touches nothing until it is over.
+
+A row whose display is gone joins the desktop macOS moved its windows to. Sash remembers the row, and puts it back when the display returns. Windows you have moved somewhere else since then stay where you put them.
+
 ## Locking and sleep
 
 macOS stops listing windows while the screen is locked, which looks like every app closing at once. Sash freezes its strips until the screen is back.
@@ -63,6 +78,7 @@ macOS stops listing windows while the screen is locked, which looks like every a
 ## Files on your Mac
 
 - `~/.config/sash/sash.toml` holds the [settings](configuration.md).
+- `~/.config/sash/setups.json` holds the setups you save: the apps, window titles, order, widths and layout.
 - `~/Library/Application Support/Sash/session.json` holds column order, widths and original window frames, for restarts and crashes. It has no window titles.
 - `~/Library/Application Support/Sash/control.sock` is the socket for `sashctl`. Only your user account can open it.
 

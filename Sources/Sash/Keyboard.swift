@@ -74,7 +74,8 @@ final class HotKeys {
     func register(_ config: Config) {
         unregister()
         last = config
-        for a in ShortcutAction.all { if let c = config.chord(for: a), !add(c, a.command) { refused.insert(a.id) } }
+        // Keys you chose yourself come first, so a new version never takes one of them for something else.
+        for a in ShortcutAction.all.sorted(by: { config.custom[$0.id] != nil && config.custom[$1.id] == nil }) { if let c = config.chord(for: a), !add(c, a.command) { refused.insert(a.id) } }
         if config.aliases { for (c, command) in ShortcutAction.aliases { _ = add(c, command) } }
     }
 

@@ -1,7 +1,7 @@
 {
   "name": "meetsash",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.2.1",
   "license": "MIT",
   "scripts": {
     "dev": "next dev --port 4173",

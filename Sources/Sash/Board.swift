@@ -136,6 +136,8 @@ struct BoardView: View {
             HStack(spacing: 14) {
                 Heading(title.0, em: title.1, size: 25).foregroundStyle(.white)
                 Spacer()
+                Button { close(); app.showMap() } label: { HStack(spacing: 7) { Glyph(.map, size: 16); Text("Map") } }.buttonStyle(Pill(kind: .clear, small: true)).disabled(!snap.running)
+                    .onHover { hint = $0 ? "See every window, find one by name, and save or open a setup." : "" }
                 Toggle("", isOn: Binding(get: { snap.running }, set: { engine.run($0 ? .start : .stop) }))
                     .toggleStyle(Switch())
                     .onHover { hint = $0 ? (snap.running ? "Turn Sash off and put your windows back." : "Turn Sash on.") : "" }

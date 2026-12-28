@@ -25,6 +25,8 @@ The Option style takes over ⌥ with the arrow keys, which normally jump by word
 | Focus down in a stack | ⌃⌥ ↓ | ⌃⌥ J | ⌥ ↓ | ⌥⌘ ↓ | `focus-down` |
 | Focus first column | ⌃⌥ [ | ⌃⌥ [ | ⌥ [ | ⌥⌘ [ | `focus-first` |
 | Focus last column | ⌃⌥ ] | ⌃⌥ ] | ⌥ ] | ⌥⌘ ] | `focus-last` |
+| Go to the next display | ⌃⌥ G | ⌃⌥ G | ⌥ G | ⌥⌘ G | `focus-display` |
+| Open the map | ⌃⌥ M | ⌃⌥ M | ⌥ M | ⌥⌘ M | `map` |
 | Focus column 1 | ⌃⌥ 1 | ⌃⌥ 1 | ⌥ 1 | ⌥⌘ 1 | `jump-1` |
 | Focus column 2 | ⌃⌥ 2 | ⌃⌥ 2 | ⌥ 2 | ⌥⌘ 2 | `jump-2` |
 | Focus column 3 | ⌃⌥ 3 | ⌃⌥ 3 | ⌥ 3 | ⌥⌘ 3 | `jump-3` |
@@ -51,6 +53,7 @@ The Option style takes over ⌥ with the arrow keys, which normally jump by word
 | Float or return a window | ⌃⌥ Space | ⌃⌥ Space | ⌥ Space | ⌥⌘ Space | `float` |
 | Bring floating windows forward | ⌃⌥ ' | ⌃⌥ ' | ⌥ ' | ⌥⌘ ' | `raise-floating` |
 | Send to the next display | ⌃⌥ N | ⌃⌥ N | ⌥ N | ⌥⌘ N | `next-display` |
+| Slide everything aside, and back | ⌃⌥ D | ⌃⌥ D | ⌥ D | ⌥⌘ D | `tuck` |
 
 ## Width
 
@@ -72,8 +75,26 @@ The Option style takes over ⌥ with the arrow keys, which normally jump by word
 | Four | ⌃⌘ 4 | ⌃⌘ 4 | ⌃⌘ 4 | ⌃⌘ 4 | `layout-4` |
 | Five | ⌃⌘ 5 | ⌃⌘ 5 | ⌃⌘ 5 | ⌃⌘ 5 | `layout-5` |
 | Six | ⌃⌘ 6 | ⌃⌘ 6 | ⌃⌘ 6 | ⌃⌘ 6 | `layout-6` |
+| Choose a layout for this window | ⌃⌥ Return | ⌃⌥ Return | ⌥ Return | ⌥⌘ Return | `station` |
 | Back to the strip | ⌃⌘ \ | ⌃⌘ \ | ⌃⌘ \ | ⌃⌘ \ | `layout-strip` |
+
 While a layout is showing, the focus and move keys work between its windows, and 1 to 9 pick a window in it.
+
+## Setups
+
+| Action | Arrows | Vim | Option | Command-Option | ID |
+| --- | --- | --- | --- | --- | --- |
+| Open setup 1 | ⌃⌥⇧ 1 | ⌃⌥⇧ 1 | ⌥⇧ 1 | ⌥⇧⌘ 1 | `setup-1` |
+| Open setup 2 | ⌃⌥⇧ 2 | ⌃⌥⇧ 2 | ⌥⇧ 2 | ⌥⇧⌘ 2 | `setup-2` |
+| Open setup 3 | ⌃⌥⇧ 3 | ⌃⌥⇧ 3 | ⌥⇧ 3 | ⌥⇧⌘ 3 | `setup-3` |
+| Open setup 4 | ⌃⌥⇧ 4 | ⌃⌥⇧ 4 | ⌥⇧ 4 | ⌥⇧⌘ 4 | `setup-4` |
+| Open setup 5 | ⌃⌥⇧ 5 | ⌃⌥⇧ 5 | ⌥⇧ 5 | ⌥⇧⌘ 5 | `setup-5` |
+| Open setup 6 | ⌃⌥⇧ 6 | ⌃⌥⇧ 6 | ⌥⇧ 6 | ⌥⇧⌘ 6 | `setup-6` |
+| Open setup 7 | ⌃⌥⇧ 7 | ⌃⌥⇧ 7 | ⌥⇧ 7 | ⌥⇧⌘ 7 | `setup-7` |
+| Open setup 8 | ⌃⌥⇧ 8 | ⌃⌥⇧ 8 | ⌥⇧ 8 | ⌥⇧⌘ 8 | `setup-8` |
+| Open setup 9 | ⌃⌥⇧ 9 | ⌃⌥⇧ 9 | ⌥⇧ 9 | ⌥⇧⌘ 9 | `setup-9` |
+
+Save a row in the map (⌃⌥ M) with **Save this row**. The numbers follow the order of the setups there. Right-click one to move, replace or delete it.
 
 ## Short extras
 
@@ -93,7 +114,11 @@ These are off by default, because they replace word jumps in text and tab switch
 | Hold ⌥ and scroll with two fingers | Slide the strip |
 | Hold ⌥ and turn a mouse wheel | Move focus one column at a time |
 | Swipe with three or four fingers | Slide the strip. Off by default, and not tested on real hardware yet |
-| Drag a title bar | Reorder the column |
+| Drag a title bar sideways | Reorder the column |
+| Drop a window on the middle of another | Share its place as tabs |
+| Drop it on the lower part of another | Stack it underneath |
+| Drag a window to the top of the screen | Choose a layout and a place in it |
+| Drag a window onto another display | Move it to that row |
 | Drag a window edge | Set the column's width, or a window's height in a stack |
 
 ## Make your own

@@ -54,7 +54,31 @@ const PARTS: { id: string; title: string; body: React.ReactNode }[] = [
   { id: "layouts", title: "Layouts", body: <>
     <p>A layout shows several windows at once. <K k="ctrl cmd 2" /> puts two side by side, and <K k="ctrl cmd 3" /> to <K k="ctrl cmd 6" /> fit more. <K k="ctrl cmd left" /> and <K k="ctrl cmd right" /> give you two stacked windows beside a tall one.</p>
     <p><K k="ctrl cmd \" /> goes back to the strip, with your order and widths as you left them.</p>
+    <p>To choose by hand, drag a window to the top of the screen and drop it on the place you want. <K k="ctrl alt return" /> opens the same choice from the keyboard.</p>
     <Recording clip={clip("layouts")} label="several windows laid out at once" />
+  </> },
+  { id: "drag", title: "Drag and drop", body: <>
+    <p>Take a window by its title bar. A light shows where it will land when you let go.</p>
+    <ul>
+      <li>Between two windows, or along their title bars: it moves there.</li>
+      <li>On the middle of a window: the two share one place as tabs.</li>
+      <li>On the lower part of a window: it stacks underneath.</li>
+      <li>On another display: it joins the row there.</li>
+    </ul>
+  </> },
+  { id: "map", title: "The map", body: <>
+    <p><K k="ctrl alt m" /> shows every window on every display and desktop. Type part of a name to find one, and press <K k="return" /> to go there. You can also drag a window to another place or another row.</p>
+  </> },
+  { id: "setups", title: "Setups", body: <>
+    <p>A setup is a row you save under a name. Arrange your windows, open the map, press <B>Save this row</B> and type a name. Right-click a setup there to replace, move or delete it.</p>
+    <p><K k="ctrl alt shift 1" /> opens the first one, up to <K k="9" />. Apps that are closed start by themselves, and each window goes to its place as it appears. Sash remembers which apps, not which documents, so an app opens the way it always does.</p>
+  </> },
+  { id: "displays", title: "More displays", body: <>
+    <p>Every display has its own row. <K k="ctrl alt g" /> goes to the next display, and <K k="ctrl alt n" /> takes the window along.</p>
+    <p>When you unplug a display, its windows join a row on the one that is left. Plug it back in, and they return in the same order with the same widths.</p>
+  </> },
+  { id: "tuck", title: "See the desktop", body: <>
+    <p><K k="ctrl alt d" /> slides every window on this display to the sides. Press it again, or go to any window, and they come back.</p>
   </> },
   { id: "board", title: "The board", body: <>
     <p>Click the Sash icon in the menu bar to open the board. Set the width of the current column, or pick a layout and see which apps will fill it.</p>
@@ -92,7 +116,7 @@ open "sash://layout?name=2+1"`}</Code>
     <h3>Open Anyway is missing</h3><p>It only appears after macOS has blocked the app. Open Sash once more, close the warning and look again.</p>
     <h3>A shortcut does nothing</h3><p>macOS or another app may be using it. <B>Settings &gt; Shortcuts</B> marks the ones that clash, and you can record a new key there.</p>
     <h3>An app keeps leaving the strip</h3><p>Some apps move their own windows. After a few tries Sash lets them float, and names them in <B>Settings &gt; Apps</B>.</p>
-    <h3>Not tested yet</h3><p>Nobody has tried Sash on an Intel Mac, with a second display, or with three- and four-finger swipes on real hardware. If you do, <Go to={ISSUES}>tell us how it went</Go>.</p>
+    <h3>Not tested yet</h3><p>Nobody has tried Sash on an Intel Mac, with a real second monitor, or with three- and four-finger swipes. Second displays work in our tests with a virtual one. If you do, <Go to={ISSUES}>tell us how it went</Go>.</p>
   </> },
 ];
 

@@ -10,6 +10,7 @@ xcuserdata/
 *.dSYM/
 
 # Local state
+__pycache__/
 .DS_Store
 .vscode/
 .idea/

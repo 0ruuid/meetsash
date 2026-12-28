@@ -21,10 +21,10 @@ export const apps: App[] = [
     setup: "Settings window, or one text file",
     macos: "14 or later",
     chips: "Apple silicon and Intel (Intel untested)",
-    release: "1.2.0",
+    release: "1.2.1",
     releaseDate: "2026-12-28",
     bestFor: "People who keep many windows open and want each one to stay a readable size.",
-    versusSash: "This is our app. It is new, not notarised, and not yet tested on Intel Macs, second displays or finger swipes.",
+    versusSash: "This is our app. It is new, not notarised, and not yet tested on Intel Macs, real second monitors or finger swipes.",
     site: "https://github.com/Proxyy587/meetsash",
     sources: [
       "https://github.com/Proxyy587/meetsash",

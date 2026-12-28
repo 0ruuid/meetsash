@@ -41,6 +41,9 @@ private final class StripState {
     /// Where the row is drawn right now.
     var position: Double { scroll.value + trail }
     var settled = true
+    /// 1 while the windows are slid aside to show the desktop.
+    var aside = Spring(0)
+    var tucked: Bool { aside.target == 1 }
     init(_ s: Strip) { strip = s }
 }
 
@@ -71,6 +74,8 @@ final class Engine: NSObject, ObservableObject {
     private var strips: [StripKey: StripState] = [:]
     private var displays: [DisplayInfo] = []
     private var visible: [String: StripKey] = [:]      // display -> strip on screen
+    /// Rows of displays that were unplugged, to put back when they return.
+    private var absent: [String: (strip: Strip, windows: Set<WindowID>)] = [:]
     private var focused: WindowID?
     private var lastKey: StripKey?
     private var forcedFloat = Set<WindowID>()
@@ -92,6 +97,11 @@ final class Engine: NSObject, ObservableObject {
     private var heldFocus: (id: WindowID, ticket: Int, since: Double)?
     /// Under two refreshes at 60 Hz. One busy app must never hold the whole row still for longer than an eye would miss.
     private static let patience = 0.03
+    private var focusedAt = 0.0
+    private var refresh = 1 / 60.0
+    private var awake = false
+    private var lastBeat = 0.0
+    private var departure = 0.0
     /// Original frames outlive the window records, which can be dropped and found again.
     private var originals: [WindowID: Session.Original] = [:]
     private var tickerDisplay = ""
@@ -100,6 +110,9 @@ final class Engine: NSObject, ObservableObject {
     private var focusTicket = 0
     private var focusTarget: (id: WindowID, until: Double)?
     private var handled: WindowID?                      // window being dragged or resized by hand
+    /// `handled` is on the move, rather than being resized.
+    private var dragging = false
+    private var dragMonitor: Any?
     private var mouseUpAt = 0.0
     private var monitors: [Any] = []
     private var verifyPending = false
@@ -116,6 +129,8 @@ final class Engine: NSObject, ObservableObject {
     private let border = FocusBorder()
     private let shade = DimShade()
     private let miniMap = MiniMap()
+    private let marker = DropMarker()
+    private let station = Station()
     private var tabBars: [WindowID: TabBar] = [:]
 
     /// Limits Sash to certain apps, for trying it out: SASH_ONLY=com.apple.TextEdit,com.apple.Notes
@@ -156,9 +171,10 @@ final class Engine: NSObject, ObservableObject {
         }
         w.addObserver(self, selector: #selector(motionChanged), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         motionChanged()
-        frozen = Self.screenIsUnavailable
+        locked = Self.screenIsUnavailable
+        CGDisplayRegisterReconfigurationCallback(displaysChanging, Unmanaged.passUnretained(self).toOpaque())
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        if let m = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp, handler: { [weak self] _ in self?.mouseUp() }) { monitors.append(m) }
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp, handler: { [weak self] _ in if self?.pretendsPointer != true { self?.mouseUp() } }) { monitors.append(m) }
         updateHoverMonitor()
 
         // Collect every app's windows first, so the starting row follows the order they already have on screen.
@@ -168,7 +184,7 @@ final class Engine: NSObject, ObservableObject {
         bootWaiting = Set(apps.keys)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.finishBoot() }
         if apps.isEmpty { finishBoot() }
-        if frozen { lockChanged() }
+        if locked { lockChanged() }
         publish()
     }
 
@@ -176,6 +192,7 @@ final class Engine: NSObject, ObservableObject {
 
     /// Hands every window back its original frame.
     func stop(wait: Bool = false) {
+        CGDisplayRemoveReconfigurationCallback(displaysChanging, Unmanaged.passUnretained(self).toOpaque()); rearranging = false
         guard running else { return }
         saveSession(clean: true)
         running = false
@@ -186,6 +203,7 @@ final class Engine: NSObject, ObservableObject {
         NotificationCenter.default.removeObserver(self)
         DistributedNotificationCenter.default().removeObserver(self)
         monitors.forEach(NSEvent.removeMonitor); monitors = []; hoverMonitor = nil
+        dragEnded(); absent = [:]
         border.hide(); shade.hide(); miniMap.hideNow()
         tabBars.values.forEach { $0.hide() }; tabBars = [:]
 
@@ -240,10 +258,10 @@ final class Engine: NSObject, ObservableObject {
     }
 
     private func refreshSpaces() {
-        let spaces = SkyLight.currentSpaces()
+        let spaces = SkyLight.spaces()
         visible = [:]
         for d in displays {
-            let s = spaces[d.id] ?? spaces["Main"]
+            let s = (spaces[d.id] ?? spaces["Main"])?.current
             // Native full-screen Spaces have no strip.
             if let s, !s.isUser { continue }
             visible[d.id] = StripKey(display: d.id, space: s?.id ?? 0)
@@ -290,7 +308,10 @@ final class Engine: NSObject, ObservableObject {
 
     /// While the screen is locked or asleep macOS stops listing windows, which would look like every app closing at once.
     /// Hold the strips exactly as they are until it comes back.
-    private var frozen = false
+    private var locked = false
+    /// Displays are being plugged in, unplugged or moved around, and macOS is moving windows itself.
+    private var rearranging = false
+    private var frozen: Bool { locked || rearranging }
     #if DEBUG
     static var pretendLocked = false
     #endif
@@ -303,46 +324,100 @@ final class Engine: NSObject, ObservableObject {
     }
 
     @objc func lockChanged() {
-        let locked = Self.screenIsUnavailable
-        if locked {
-            frozen = true
+        let away = Self.screenIsUnavailable
+        if away {
+            locked = true
             ticker?.isPaused = true
             // Not every unlock is announced, so look again now and then.
             NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(lockChanged), object: nil)
             perform(#selector(lockChanged), with: nil, afterDelay: 10)
-        } else if frozen {
-            frozen = false
-            if boot != nil { boot = []; bootWaiting = Set(apps.keys); apps.values.forEach(scan); DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.finishBoot() } }
+        } else if locked {
+            locked = false
             screensChanged()
         }
     }
 
     /// Displays flicker for a moment on wake and when cables move, so wait for them to calm down.
+    /// Told before macOS begins, so Sash never pushes a window back to where a display used to be.
+    fileprivate func displaysWillChange() {
+        guard running else { return }
+        rearranging = true
+        ticker?.isPaused = true
+        screensChanged()
+    }
+
     @objc private func screensChanged() {
         NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(rebuildDisplays), object: nil)
         perform(#selector(rebuildDisplays), with: nil, afterDelay: 0.6)
     }
 
     @objc private func rebuildDisplays() {
+        rearranging = false
         guard running, !frozen, !NSScreen.screens.isEmpty else { return }
         ticker?.invalidate(); ticker = nil
         refreshDisplays()
-        for (k, s) in strips {
-            if let d = display(k.display) {
-                s.strip.area = d.area
-                for w in s.strip.windows { windows[w]?.written = nil }
-                change(k) { $0.reveal() }
-            } else if let home = displays.first.flatMap({ visible[$0.id] }), let target = state(home) {
-                // The display is gone. Its columns join the end of the main row with their widths intact.
-                for c in s.strip.columns {
-                    for w in c.windows { windows[w]?.key = home; windows[w]?.written = nil }
-                    target.strip.insertColumn(c, at: target.strip.columns.count, focusIt: false)
-                }
-                strips[k] = nil
-                change(home) { $0.reveal() }
-            }
+        dragEnded()
+        // With separate Spaces, macOS moves a whole Space to another display when its own is unplugged, and back again
+        // afterwards. Its row goes along untouched.
+        let spaces = SkyLight.spaces().filter { $0.key != "Main" }
+        for (k, s) in strips where k.space != 0 {
+            guard let now = spaces.first(where: { $0.value.all.contains(k.space) })?.key, now != k.display, display(now) != nil else { continue }
+            rekey(s, from: k, to: StripKey(display: now, space: k.space))
         }
+        for (k, s) in strips where display(k.display) == nil {
+            guard let home = displays.first.flatMap({ visible[$0.id] }), let target = state(home) else { continue }
+            // Otherwise its columns join the row of the desktop macOS moved them to, with their widths intact, until it comes back.
+            if !s.strip.isEmpty { absent[k.display] = (s.strip, Set(s.strip.windows)) }
+            for c in s.strip.columns {
+                let to = c.windows.first.flatMap(desktop) ?? home, row = state(to) ?? target, at = strips[to] === row ? to : home
+                for w in c.windows { windows[w]?.key = at; windows[w]?.written = nil; row.raw[w] = s.raw[w] }
+                row.strip.insertColumn(c, at: row.strip.columns.count, focusIt: false)
+            }
+            strips[k] = nil
+        }
+        for (id, row) in absent { if let k = visible[id] { absent[id] = nil; bringHome(row.strip, row.windows, to: k) } }
+        for (k, s) in strips {
+            guard let d = display(k.display) else { continue }
+            s.strip.area = d.area
+            for w in s.strip.windows { windows[w]?.written = nil }
+            change(k) { $0.reveal() }
+        }
+        if let k = lastKey, visible[k.display] != k { lastKey = focused.flatMap { windows[$0]?.key } }
+        if boot != nil { boot = []; bootWaiting = Set(apps.keys); DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.finishBoot() } }
         rescanAll()
+        refreshOverlays()
+    }
+
+    /// The row of the desktop a window is really on.
+    private func desktop(of id: WindowID) -> StripKey? {
+        guard let space = SkyLight.spaces(of: id).first, let on = SkyLight.spaces().first(where: { $0.value.all.contains(space) })?.key else { return nil }
+        return (display(on) ?? displays.first).map { StripKey(display: $0.id, space: space) }
+    }
+
+    /// Gives a row another display or Space, joining whatever is already there.
+    private func rekey(_ s: StripState, from old: StripKey, to key: StripKey) {
+        strips[old] = nil
+        for w in windows.values where w.key == old { w.key = key; w.written = nil }
+        if lastKey == old { lastKey = key }
+        guard let there = strips[key], !there.strip.isEmpty else { strips[key] = s; return }
+        for c in s.strip.columns { there.strip.insertColumn(c, at: there.strip.columns.count, focusIt: false) }
+        there.raw.merge(s.raw) { a, _ in a }
+    }
+
+    /// A display is back. Its windows return in their old order, except those you have moved somewhere else since.
+    private func bringHome(_ old: Strip, _ ids: Set<WindowID>, to key: StripKey) {
+        guard let to = state(key) else { return }
+        var back = Set<WindowID>()
+        for id in ids {
+            guard let w = windows[id], w.state == .tiled, w.key != key, let from = strips[w.key], desktop(of: id).map({ $0.space == key.space }) ?? true else { continue }
+            change(w.key) { $0.remove(id) }
+            to.raw[id] = from.raw[id]; w.key = key; w.written = nil; back.insert(id)
+        }
+        for var c in old.columns {
+            for w in c.windows where !back.contains(w) { c.drop(w) }
+            if !c.windows.isEmpty { to.strip.insertColumn(c, at: to.strip.columns.count, focusIt: false) }
+        }
+        to.strip.restore(old.columns, focus: old.focusedWindow)
     }
 
     // MARK: Apps
@@ -442,7 +517,12 @@ final class Engine: NSObject, ObservableObject {
         guard let p = apps[a.processIdentifier] else { add(a); return refreshOverlays() }
         // It was not answering before. You are using it now, so it probably does.
         if p.needsAnotherLook { p.observe { [weak self, weak p] in if let p { self?.scan(p) } } }
-        p.focusedWindow { [weak self] id in if let id { self?.focusReported(id, by: p) } }
+        p.focusedWindow { [weak self] id in
+            guard let self, let id else { return }
+            // You asked for an app while the desktop was showing, so its row comes back.
+            if let w = self.windows[id], w.state == .tiled { self.tuck(w.key, false) }
+            self.focusReported(id, by: p)
+        }
     }
 
     @objc private func appHidden(_ n: Notification) {
@@ -511,7 +591,7 @@ final class Engine: NSObject, ObservableObject {
         guard w.state == .tiled, let s = state(k) else { return }
         s.raw[i.id] = i.frame   // glide in from where the app opened it
         change(k, animated: animated) { $0.insert(i.id, width: i.frame.w, focusIt: focusIt || $0.isEmpty) }
-        if focusIt { focused = i.id; lastKey = k }
+        if focusIt { focused = i.id; lastKey = k; tuck(k, false) }
     }
 
     private func reconcile(_ app: AppProxy, _ infos: [WindowInfo], _ focus: WindowID?) {
@@ -611,7 +691,7 @@ final class Engine: NSObject, ObservableObject {
         windows[w.id] = nil
     }
 
-    private func transfer(_ w: ManagedWindow, to key: StripKey, dropX: Double? = nil) {
+    private func transfer(_ w: ManagedWindow, to key: StripKey, at place: Strip.Drop? = nil) {
         guard key != w.key, let from = strips[w.key], let i = from.strip.columnIndex(of: w.id), let to = state(key) else { return }
         // Keep the share of the screen, not the pixel count, when displays differ in size.
         let ratio = from.strip.ratio(of: from.strip.columns[i])
@@ -621,10 +701,14 @@ final class Engine: NSObject, ObservableObject {
         to.raw[w.id] = raw
         change(key) { s in
             s.insertColumn(Column(w.id, width: .ratio(min(max(ratio, 0.05), 1))), at: s.isEmpty ? 0 : s.focus + 1)
-            if let dropX { s.drop(w.id, atScreenX: dropX) }
+            if let place { s.drop(w.id, at: place) }
+            s.admit(w.id)
         }
         focused = w.id; lastKey = key
     }
+
+    /// Someone moved this window on purpose, so it stays there when its old display comes back.
+    private func forgetAbsence(_ id: WindowID) { for k in absent.keys { absent[k]!.windows.remove(id) } }
 
     // MARK: Focus
 
@@ -652,8 +736,13 @@ final class Engine: NSObject, ObservableObject {
         focusTicket += 1
         let ticket = focusTicket
         focusTarget = (id, now + 0.45)
-        // Many apps freeze for a moment while focus changes hands. Slide first, then hand it over as the row lands.
-        if strips[w.key]?.settled == false, animating, w.state == .tiled { heldFocus = (id, ticket, now) } else { handOver(id, ticket) }
+        // Some apps freeze for a moment while focus changes hands. For those, slide first and hand it over as the row lands.
+        // The others get it right away, unless keys are coming in fast and this window is only passed on the way.
+        let passing = now - focusedAt < 0.25
+        focusedAt = now
+        if strips[w.key]?.settled == false, animating, w.state == .tiled, passing || !w.app.takesFocusQuickly {
+            heldFocus = (id, ticket, now)
+        } else { handOver(id, ticket) }   // before the first move: an app given both at once is late with the two
         refreshOverlays(); publish()
     }
 
@@ -661,7 +750,15 @@ final class Engine: NSObject, ObservableObject {
         heldFocus = nil
         guard focusTicket == ticket, let w = windows[id] else { return }
         focusTarget = (id, now + 0.45)
-        w.app.focus(id) { [weak self] in self?.focusTicket == ticket }
+        // The app stands still while it takes the keyboard. A row that has not left yet waits for it, so all its windows start together.
+        if !animating || lastTick == 0 {
+            departure = now + 0.05   // and no longer than this
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.055) { [weak self] in self?.firstStep() }
+        }
+        w.app.focus(id, stillWanted: { [weak self] in self?.focusTicket == ticket }) { [weak self] in
+            guard let self, self.focusTicket == ticket else { return }
+            self.departure = 0; self.firstStep()
+        }
         confirmFocus(id, ticket, tries: 3)
         syncFocus(after: 0.5)
     }
@@ -670,6 +767,7 @@ final class Engine: NSObject, ObservableObject {
     private func confirmFocus(_ id: WindowID, _ ticket: Int, tries: Int) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
             guard let self, self.focusTicket == ticket, let w = self.windows[id] else { return }
+            if self.animating { return self.confirmFocus(id, ticket, tries: tries) }   // looking takes time that the slide needs
             w.app.focusedWindow { [weak self] real in
                 guard let self, self.focusTicket == ticket, tries > 0 else { return }
                 let front = NSWorkspace.shared.frontmostApplication?.processIdentifier == w.app.pid
@@ -697,7 +795,8 @@ final class Engine: NSObject, ObservableObject {
 
     func pick(_ id: WindowID) {
         guard let w = windows[id] else { return }
-        if w.state == .tiled { change(w.key) { $0.setFocus(id) } }
+        if w.state == .away { return w.app.bringBack(id) }
+        if w.state == .tiled { tuck(w.key, false); change(w.key) { $0.setFocus(id) } }
         focus(id)
     }
 
@@ -712,6 +811,8 @@ final class Engine: NSObject, ObservableObject {
         default: break
         }
         guard running, !frozen, let key = activeKey, let s = state(key) else { return false }
+        if case .tuck = c { return tuck(key, !s.tucked) }
+        tuck(key, false)
         let onFloating = focused.flatMap { windows[$0] }?.state == .floating
         var ok = true
         switch c {
@@ -734,7 +835,8 @@ final class Engine: NSObject, ObservableObject {
         case .float: ok = toggleFloat(key)
         case .raiseFloating: for w in windows.values where w.state == .floating && w.key == key { w.app.raise(w.id) }
         case .nextDisplay: ok = sendToNextDisplay(key)
-        case .start, .stop, .toggle: break
+        case .focusDisplay: ok = goToNextDisplay(key)
+        case .start, .stop, .toggle, .tuck, .station, .map, .setup, .setupNamed: break
         }
         publish()
         return ok
@@ -772,13 +874,61 @@ final class Engine: NSObject, ObservableObject {
         return true
     }
 
+    /// From left to right, and from top to bottom where one sits above the other.
+    private var displayOrder: [DisplayInfo] { displays.sorted { ($0.full.x, $0.full.y) < ($1.full.x, $1.full.y) } }
+
+    /// The displays after this one, coming round to the start.
+    private func displays(after id: String) -> [DisplayInfo] {
+        let order = displayOrder
+        guard let i = order.firstIndex(where: { $0.id == id }) else { return [] }
+        return Array(order[(i + 1)...] + order[..<i])
+    }
+
     private func sendToNextDisplay(_ key: StripKey) -> Bool {
-        let order = displays.sorted { ($0.full.x, $0.full.y) < ($1.full.x, $1.full.y) }
-        guard order.count > 1, let i = order.firstIndex(where: { $0.id == key.display }),
-              let target = visible[order[(i + 1) % order.count].id],
+        if let f = focused.flatMap({ windows[$0] }), f.state == .floating { return sendFloating(f) }
+        guard let target = displays(after: key.display).lazy.compactMap({ self.visible[$0.id] }).first,
               let id = strips[key]?.strip.focusedWindow, let w = windows[id] else { return false }
+        forgetAbsence(id)
+        tuck(target, false)
         transfer(w, to: target)
         focus(id)
+        return true
+    }
+
+    /// A floating window keeps its size, and its place in proportion to the display.
+    private func sendFloating(_ w: ManagedWindow) -> Bool {
+        guard displays.count > 1 else { return false }
+        w.app.frame(of: w.id) { [weak self] f in
+            guard let self, let f, self.windows[w.id] === w, let from = self.display(for: f), let to = self.displays(after: from.id).first(where: { self.visible[$0.id] != nil }) else { return }
+            func move(_ at: Double, _ size: Double, _ a: Double, _ aw: Double, _ b: Double, _ bw: Double) -> (Double, Double) {
+                let s = min(size, bw), room = aw - size
+                return (b + (room > 1 ? min(max((at - a) / room, 0), 1) : 0.5) * (bw - s), s)
+            }
+            let (x, wide) = move(f.x, f.w, from.area.x, from.area.w, to.area.x, to.area.w), (y, high) = move(f.y, f.h, from.area.y, from.area.h, to.area.y, to.area.h)
+            w.app.post(w.id, Rect(x, y, wide, high).rounded, resize: wide != f.w || high != f.h)
+            if let k = self.visible[to.id] { w.key = k }
+            self.focus(w.id)
+        }
+        return true
+    }
+
+    /// Displays without windows are passed over, because there is nothing to focus on them.
+    private func goToNextDisplay(_ key: StripKey) -> Bool {
+        for d in displays(after: key.display) {
+            if let k = visible[d.id], let id = strips[k]?.strip.focusedWindow { tuck(k, false); focus(id); showMiniMap(); return true }
+        }
+        return false
+    }
+
+    // MARK: Showing the desktop
+
+    /// Slides the windows out to the nearest side, or back in.
+    @discardableResult
+    private func tuck(_ key: StripKey, _ on: Bool) -> Bool {
+        guard let s = strips[key], s.tucked != on, !on || !s.strip.isEmpty else { return false }
+        if animationMs > 10 { s.aside.glide(to: on ? 1 : 0) } else { s.aside.jump(to: on ? 1 : 0) }
+        s.settled = false
+        startTicking(); refreshOverlays(); publish()
         return true
     }
 
@@ -788,6 +938,7 @@ final class Engine: NSObject, ObservableObject {
 
     func swipeBegan() {
         guard running, let k = displayUnderMouse().flatMap({ visible[$0.id] }), let s = strips[k], !s.strip.isEmpty else { swipeKey = nil; return }
+        tuck(k, false)
         if s.strip.grid != nil { change(k) { $0.leaveGrid() } }
         swipeKey = k; s.swiping = true
         s.scroll.target = s.scroll.value; s.scroll.velocity = 0
@@ -850,42 +1001,225 @@ final class Engine: NSObject, ObservableObject {
     }
 
     private func moved(_ id: WindowID) {
-        guard let w = windows[id], w.state == .tiled, let s = strips[w.key], s.settled, visible[w.key.display] == w.key else { return }
+        guard let w = windows[id], w.state == .tiled, let s = strips[w.key], visible[w.key.display] == w.key else { return }
         let held = pointerHeld()
+        guard s.settled else {
+            // Taken while the row was still sliding. Look again in a moment, so the hand is not missed.
+            if held, handled == nil, !regrabbing {
+                regrabbing = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in self?.regrabbing = false; self?.moved(id) }
+            }
+            return
+        }
         if held || now - mouseUpAt < 0.35 {
             guard handled != id else { return }
             w.app.frame(of: id) { [weak self] f in
                 guard let self, let f, let sent = w.written, s.settled, self.windows[id] === w, !f.isClose(to: sent, tolerance: 6) else { return }
                 self.handled = id
                 self.refreshOverlays()
-                if !self.pointerHeld() { self.releaseHandled() }
+                guard self.pointerHeld() else { return self.releaseHandled() }
+                if abs(f.w - sent.w) <= 6, abs(f.h - sent.h) <= 6 { self.dragBegan() }
             }
         } else { verifySoon() }
     }
 
+    private var regrabbing = false
+    /// Set by the live checks, so that clicks of whoever is using the Mac meanwhile do not let go of a test window.
+    var pretendsPointer = false
+
     func mouseUp() {
         mouseUpAt = now
+        // A move too short to notice still leaves a window out of place.
+        if handled == nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.verifySoon() } }
         if handled != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in self?.releaseHandled() } }
     }
 
     private func releaseHandled() {
-        guard let id = handled, let w = windows[id], let sent = w.written else { handled = nil; return }
-        let x = pointerAt().x
+        guard let id = handled, let w = windows[id], let sent = w.written else { handled = nil; return dragEnded() }
+        let landing = dragging ? landing(of: id) : nil
+        dragEnded()
         w.app.frame(of: id) { [weak self] f in
             guard let self, self.windows[id] === w else { return }
             self.handled = nil
             w.written = nil
             guard let f else { return }
             self.strips[w.key]?.raw[id] = f
-            if abs(f.w - sent.w) > 6 || abs(f.h - sent.h) > 6 {
-                self.change(w.key) { $0.adopt(id, width: f.w, height: f.h) }
-            } else if let d = self.displayUnderMouse(), d.id != w.key.display, let k = self.visible[d.id] {
-                self.transfer(w, to: k, dropX: x)
+            if let landing, self.visible[landing.key.display] == landing.key {
+                let here = landing.key == w.key
+                if !here { self.forgetAbsence(id); self.transfer(w, to: landing.key, at: landing.layout == nil ? landing.place : nil) }
+                self.change(landing.key) { s in
+                    if let l = landing.layout { s.applyGrid(l.shape, placing: id, in: l.cell) } else if here, let p = landing.place { s.drop(id, at: p) }
+                }
+                if landing.layout != nil, let s = self.strips[landing.key] { self.raiseGrid(s) } else if case .tabs = landing.place { self.raiseFocused() }
             } else {
-                self.change(w.key) { s in if s.grid == nil { s.drop(id, atScreenX: x) } }
+                self.change(w.key) { s in if abs(f.w - sent.w) > 6 || abs(f.h - sent.h) > 6 { s.adopt(id, width: f.w, height: f.h) } }
             }
-            self.refreshOverlays()
+            self.refreshOverlays(); self.publish()
         }
+    }
+
+    private struct Landing { var key: StripKey; var layout: (shape: GridShape, cell: Int)?; var place: Strip.Drop? }
+
+    /// What letting go right now would do. Nil when the pointer is somewhere without a row.
+    private func landing(of id: WindowID) -> Landing? {
+        guard let w = windows[id], let d = displayUnderMouse(), let k = visible[d.id], let s = state(k) else { return nil }
+        if let l = station.choice { return Landing(key: k, layout: l, place: nil) }
+        let p = pointerAt()
+        let place = s.strip.drop(for: id, x: p.x, y: Flip.height - p.y)
+        return Landing(key: k, layout: nil, place: k == w.key || s.strip.grid == nil ? place : nil)
+    }
+
+    private func dragBegan() {
+        dragging = true
+        // Only listens while a window is on the move, so the pointer costs nothing the rest of the time.
+        if dragMonitor == nil { dragMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDragged) { [weak self] _ in if self?.pretendsPointer != true { self?.dragMoved() } } }
+        dragMoved()
+    }
+
+    func dragMoved() {
+        guard dragging, let id = handled, let d = displayUnderMouse(), let k = visible[d.id], let s = state(k) else { return }
+        let p = pointerAt(), here = s.strip.contains(id)
+        station.track(x: p.x, y: Flip.height - p.y, on: d.area, windows: s.strip.windows.count + (here ? 0 : 1), icon: windows[id]?.app.icon, changed: { [weak self] in self?.dragMoved() })
+        var target: (Rect, String?)?
+        if let l = station.choice {
+            var t = s.strip
+            if !here { t.insertColumn(Column(id, width: .ratio(0.5)), at: t.focus + 1) }
+            t.applyGrid(l.shape, placing: id, in: l.cell)
+            target = t.slots()[id].map { ($0.rect, nil) }
+        } else if !station.isOpen, let l = landing(of: id), let place = l.place, let r = s.strip.marker(for: place, moving: id) {
+            let says: String? = switch place {
+            case .column: nil
+            case .tabs: "Tabs"
+            case .below, .above: "Stack"
+            case .swap: "Swap"
+            }
+            target = (r, says)
+        }
+        if let (r, says) = target { marker.show(r, says: says, on: d.full, below: id) } else { marker.hide() }
+    }
+
+    private func dragEnded() {
+        dragging = false
+        if let m = dragMonitor { NSEvent.removeMonitor(m); dragMonitor = nil }
+        marker.hide(); station.hide()
+    }
+
+    // MARK: The station, called by hand
+
+    /// Lets down the board of layouts for the focused window, or takes it back up.
+    @discardableResult
+    func callStation() -> Bool {
+        if station.isOpen { station.hide(); marker.hide(); return true }
+        guard running, !frozen, handled == nil, let k = activeKey, let d = display(k.display), let s = strips[k], s.strip.windows.count > 1, let id = s.strip.focusedWindow, let w = windows[id] else { return false }
+        tuck(k, false)
+        // Starts on the layout and the place the window has now.
+        let now = s.strip.grid.flatMap { g in s.strip.gridWindows.firstIndex(of: id).map { (g, $0) } }
+        station.call(on: d.area, windows: s.strip.windows.count, icon: w.app.icon, at: now) { [weak self] l in
+            guard let self, self.strips[k]?.strip.contains(id) == true else { return }
+            guard let l else { return self.marker.hide() }
+            var t = s.strip; t.applyGrid(l.shape, placing: id, in: l.cell)
+            if let r = t.slots()[id]?.rect { self.marker.show(r, says: nil, on: d.full, below: nil) }
+        } pick: { [weak self] l in
+            guard let self else { return }
+            self.marker.hide()
+            guard let l, self.strips[k]?.strip.contains(id) == true else { return }
+            self.change(k) { $0.applyGrid(l.shape, placing: id, in: l.cell) }
+            self.raiseGrid(s); self.focus(id)
+        }
+        return true
+    }
+
+    func dismissStation() { if !dragging, station.isOpen { station.hide(); marker.hide() } }
+
+    // MARK: The map
+
+    struct MapRow: Identifiable {
+        struct Item: Identifiable, Equatable { var id: WindowID; var pid: pid_t; var app: String; var title: String }
+        var key: StripKey, name: String
+        /// On screen now, so windows can be moved to and from it.
+        var visible: Bool
+        var columns: [[Item]]
+        var id: StripKey { key }
+    }
+
+    /// Every row Sash knows, display by display, and then the windows that are in none.
+    func map() -> (rows: [MapRow], loose: [MapRow.Item]) {
+        #if DEBUG
+        if pretending { return Self.pretendMap }
+        #endif
+        func item(_ w: ManagedWindow) -> MapRow.Item { .init(id: w.id, pid: w.app.pid, app: w.app.name, title: w.title.isEmpty ? w.app.name : w.title) }
+        let spaces = SkyLight.spaceOrder()
+        var rows: [MapRow] = []
+        for d in displayOrder {
+            let here = strips.filter { $0.key.display == d.id && (!$0.value.strip.isEmpty || visible[d.id] == $0.key) }.sorted { (spaces[$0.key.space] ?? 0) < (spaces[$1.key.space] ?? 0) }
+            for (k, s) in here {
+                let name = [displays.count > 1 ? d.screen.localizedName : nil, here.count > 1 || displays.count == 1 ? "Desktop \(spaces[k.space] ?? 1)" : nil].compactMap { $0 }.joined(separator: ", ")
+                rows.append(MapRow(key: k, name: name, visible: visible[d.id] == k, columns: s.strip.columns.map { $0.windows.compactMap { windows[$0].map(item) } }))
+            }
+        }
+        let loose = windows.values.filter { $0.state != .tiled }.sorted { ($0.app.name, $0.id) < ($1.app.name, $1.id) }.map(item)
+        return (rows, loose)
+    }
+
+    /// Moves a window to a spot in a row that is on screen.
+    func move(_ id: WindowID, to key: StripKey, at index: Int) {
+        guard let w = windows[id], w.state == .tiled, visible[key.display] == key, visible[w.key.display] == w.key else { return }
+        if w.key != key { forgetAbsence(id); transfer(w, to: key, at: .column(index)) } else { change(key) { $0.drop(id, at: .column(index)) } }
+        publish()
+    }
+
+    // MARK: Saved setups
+
+    /// Every app has been asked for its windows.
+    var isReady: Bool { running && !frozen && boot == nil }
+
+    /// The rows on screen, as they could be opened again another day.
+    func capture() -> [Setup.Row] {
+        displayOrder.enumerated().compactMap { n, d in
+            guard let k = visible[d.id], let s = strips[k]?.strip else { return nil }
+            let places: [Setup.Place] = s.columns.compactMap { c in
+                let spots = c.windows.compactMap { id in windows[id].flatMap { w in w.app.bundleID.map { Setup.Spot(app: $0, name: w.app.name, title: w.title) } } }
+                return spots.count == c.windows.count ? .init(spots: spots, weights: c.weights, active: c.active, tabbed: c.tabbed, ratio: s.ratio(of: c)) : nil
+            }
+            return Setup.Row(display: n, places: places, grid: s.grid)
+        }
+    }
+
+    /// Puts the windows of a setup in their places. Everything else stays in the row, after them.
+    /// Returns the apps that have no window yet, and how many windows found their place.
+    /// Leaves everything alone unless more windows than `least` have a place to go to.
+    func arrange(_ setup: Setup, ifMoreThan least: Int) -> (missing: [String], seated: Int) {
+        let order = displayOrder, on = Set(visible.values)
+        let here = windows.values.filter { $0.state == .tiled && on.contains($0.key) }.sorted { $0.id < $1.id }
+        let seats = setup.seat(here.map { .init(id: $0.id, app: $0.app.bundleID ?? "", title: $0.title) })
+        var columns: [(key: StripKey, columns: [Column], grid: GridShape?)] = []
+        for (row, c) in seats where !c.isEmpty {
+            guard let k = order[min(row.display, order.count - 1)...].lazy.compactMap({ self.visible[$0.id] }).first ?? visible.values.first else { continue }
+            // Two rows share a display when there are fewer displays than there were.
+            if let i = columns.firstIndex(where: { $0.key == k }) { columns[i].columns += c; columns[i].grid = nil } else { columns.append((k, c, row.grid)) }
+        }
+        let known = Set(windows.values.map { $0.app.bundleID ?? "" }), missing = setup.apps.filter { !known.contains($0) }
+        let seated = columns.reduce(0) { $0 + $1.columns.reduce(0) { $0 + $1.windows.count } }
+        // Minimised windows and hidden apps come back for the places still empty, the newest first.
+        for a in setup.apps {
+            let short = setup.spots.filter { $0.app == a }.count - here.filter { $0.app.bundleID == a }.count
+            for w in windows.values.filter({ $0.app.bundleID == a && $0.state == .away }).sorted(by: { $0.id > $1.id }).prefix(max(0, short)) { w.app.bringBack(w.id) }
+        }
+        guard seated > least else { return (missing, seated) }
+        for (k, c, _) in columns {
+            for id in c.flatMap(\.windows) { if let w = windows[id], w.key != k { forgetAbsence(id); transfer(w, to: k) } }
+        }
+        for (k, c, grid) in columns {
+            tuck(k, false)
+            change(k) { s in
+                s.leaveGrid()
+                s.restore(c, focus: c[0].activeWindow)
+                if let grid { s.applyGrid(grid) }
+            }
+            if grid != nil, let s = strips[k] { raiseGrid(s) }
+        }
+        if let first = columns.first?.columns.first?.activeWindow { focus(first) }
+        return (missing, seated)
     }
 
     // MARK: Layout and animation
@@ -924,7 +1258,10 @@ final class Engine: NSObject, ObservableObject {
     private func startTicking() {
         guard running, !frozen, !animating, boot == nil else { return }
         guard let d = activeKey.flatMap({ display($0.display) }) ?? displays.first else { return }
-        lastTick = 0
+        lastTick = 0; awake = false
+        // A sleeping display link takes up to two refreshes to wake. The first step does not wait for it.
+        refresh = 1 / Double(max(d.screen.maximumFramesPerSecond, 60))
+        DispatchQueue.main.async { [weak self] in self?.firstStep() }
         // Creating a display link is slow enough to drop a frame, so keep one per display and pause it at rest.
         if let t = ticker, tickerDisplay == d.id { t.isPaused = false; return }
         ticker?.invalidate()
@@ -933,7 +1270,29 @@ final class Engine: NSObject, ObservableObject {
         ticker = t; tickerDisplay = d.id
     }
 
+    private func firstStep() {
+        guard animating, lastTick == 0, now >= departure else { return }
+        lastTick = awake ? max(lastBeat, now - refresh) : now   // one refresh before the next tick, when the display link is already up
+        advance(refresh, beat: 0)
+        // Nor does the second.
+        DispatchQueue.main.asyncAfter(deadline: .now() + refresh) { [weak self] in
+            guard let self, self.animating, !self.awake, self.everyoneArrived() else { return }
+            let dt = min(self.now - self.lastTick, 0.05)
+            self.lastTick = self.now
+            self.advance(dt, beat: 0)
+        }
+    }
+
     @objc private func tick(_ link: CADisplayLink) {
+        awake = true; lastBeat = link.timestamp
+        guard lastTick > 0 || now >= departure, everyoneArrived() else { return }
+        // A skipped step is made up for in the next one, so a slide never turns into slow motion. Only a real stall is not.
+        let dt = lastTick == 0 ? link.duration : min(max(link.timestamp - lastTick, 0), 0.05)
+        lastTick = max(link.timestamp, lastTick)
+        advance(dt, beat: min(link.duration / 2, 0.010))
+    }
+
+    private func advance(_ dt: Double, beat: Double) {
         #if DEBUG
         let began = now
         var stepped = began, bordered = began, moving = false
@@ -941,11 +1300,7 @@ final class Engine: NSObject, ObservableObject {
         defer { let t = now - began; tickStats = (tickStats.count + 1, tickStats.total + t, moving ? max(tickStats.worst, t) : tickStats.worst)
             if t > 0.004 { slowTicks.append(String(format: "%.1fms: strips %.1f border %.1f finish %.1f", t * 1000, (stepped - began) * 1000, (bordered - stepped) * 1000, (now - bordered) * 1000)) } }
         #endif
-        guard everyoneArrived() else { return }
-        // A skipped step is made up for in the next one, so a slide never turns into slow motion. Only a real stall is not.
-        let dt = lastTick == 0 ? link.duration : min(link.timestamp - lastTick, 0.05)
-        lastTick = link.timestamp
-        beat = min(link.duration / 2, 0.010)
+        self.beat = beat
         var busy = false
         for key in visible.values {
             guard let s = strips[key], !s.settled else { continue }
@@ -962,7 +1317,7 @@ final class Engine: NSObject, ObservableObject {
         // Held keys can keep the row moving, so never sit on it for long.
         if let h = heldFocus {
             focusTarget = (h.id, now + 0.45)
-            if !busy || now - h.since > 0.6 { handOver(h.id, h.ticket) }
+            if !busy || now - h.since > (windows[h.id]?.app.takesFocusQuickly == true ? 0.12 : 0.6) { handOver(h.id, h.ticket) }
         }
         if !busy { ticker?.isPaused = true; refreshOverlays(); verifySoon() }
     }
@@ -984,7 +1339,7 @@ final class Engine: NSObject, ObservableObject {
         let duration = animationMs / 1000
         if !s.swiping { s.scroll.step(dt: dt, duration: duration) }
         s.trail = abs(s.trail) < 0.5 ? 0 : s.trail * exp(-dt / 0.022)
-        let neighbours = displays.filter { $0.id != d.id }.map(\.full)
+        let neighbours = displays.filter { $0.id != d.id }.map(\.full), aside = s.aside.step(dt: dt, duration: duration * 1.25)
         for (id, slot) in s.slots {
             guard let w = windows[id] else { continue }
             var r = slot.rect(atScroll: s.position)
@@ -992,8 +1347,14 @@ final class Engine: NSObject, ObservableObject {
                 r.x += drift.x.step(dt: dt, duration: duration); r.y += drift.y.step(dt: dt, duration: duration)
                 s.drift[id] = drift.x.isSettled && drift.y.isSettled ? nil : drift
             }
+            s.raw[id] = r
+            if aside > 0, !slot.hidden {
+                // Each window leaves by the side it is nearer to, like a pair of doors.
+                let seat = slot.rect(atScroll: s.strip.scroll), out = seat.midX < d.area.midX ? d.full.x - r.w : d.full.maxX
+                r.x += (out - r.x) * aside
+            }
             let p = s.strip.place(r, hidden: slot.hidden, display: d.full, neighbours: neighbours)
-            s.raw[id] = slot.hidden ? p.frame : r
+            if slot.hidden { s.raw[id] = p.frame }
             s.shown[id] = p
             let f = p.frame.rounded
             guard id != handled, f != w.written else { continue }
@@ -1013,7 +1374,7 @@ final class Engine: NSObject, ObservableObject {
                 w.app.post(id, f, resize: resize, wait: beat); w.written = f
             }
         }
-        let moving = s.swiping || !s.scroll.isSettled || !s.drift.isEmpty || s.trail != 0
+        let moving = s.swiping || !s.scroll.isSettled || !s.drift.isEmpty || s.trail != 0 || !s.aside.isSettled
         s.settled = !moving
         return moving
     }
@@ -1035,7 +1396,7 @@ final class Engine: NSObject, ObservableObject {
 
     private func verify(_ w: ManagedWindow, _ key: StripKey, _ s: StripState) {
         w.app.frame(of: w.id) { [weak self] f in
-            guard let self, let f, let sent = w.written, s.settled, self.windows[w.id] === w, w.state == .tiled, self.handled == nil else { return }
+            guard let self, !self.frozen, let f, let sent = w.written, s.settled, self.windows[w.id] === w, w.state == .tiled, self.handled == nil else { return }
             if f.w > sent.w + 2, s.strip.grid == nil, s.strip.learnMinimum(w.id, width: f.w) {
                 w.written = f
                 self.change(key) { _ in }
@@ -1146,7 +1507,7 @@ final class Engine: NSObject, ObservableObject {
             "running": running,
             "strips": strips.map { k, s -> [String: Any] in
                 ["display": k.display, "space": k.space, "visible": visible[k.display] == k, "scroll": s.strip.scroll,
-                 "layout": s.strip.grid?.rawValue ?? "strip",
+                 "layout": s.strip.grid?.rawValue ?? "strip", "aside": s.tucked,
                  "columns": s.strip.columns.map { c -> [String: Any] in
                      ["ratio": (s.strip.ratio(of: c) * 1000).rounded() / 1000, "tabbed": c.tabbed,
                       "windows": c.windows.map { id -> [String: Any] in
@@ -1167,6 +1528,37 @@ final class Engine: NSObject, ObservableObject {
         pretending = true
         snapshot = Snapshot(running: true, items: Self.sample.indices.map { .init(id: WindowID($0 + 1), pid: pid_t($0), title: "Window \($0 + 1)") }, focused: 1, ratio: 0.5)
     }
+
+    private static let pretendMap: (rows: [MapRow], loose: [MapRow.Item]) = {
+        func i(_ n: Int, _ title: String) -> MapRow.Item { .init(id: WindowID(n), pid: pid_t((n - 1) % 4), app: ["Safari", "TextEdit", "Preview", "Terminal"][(n - 1) % 4], title: title) }
+        return ([MapRow(key: .init(display: "a", space: 1), name: "Built-in Display", visible: true, columns: [[i(1, "Trail map")], [i(2, "Packing list"), i(6, "Letter to Mira")], [i(4, "sash, zsh")], [i(3, "Tickets.pdf")]]),
+                 MapRow(key: .init(display: "b", space: 2), name: "Studio Display", visible: true, columns: [[i(5, "Weather in Zermatt")], [i(8, "Server log")]])], [i(7, "Receipt.pdf")])
+    }()
+
+    /// What macOS and Sash each think of the displays, the Spaces and the windows.
+    func screensNow() -> String {
+        func short(_ s: String) -> String { String(s.prefix(6)) }
+        var out: [String] = []
+        for (id, s) in SkyLight.spaces().sorted(by: { $0.key < $1.key }) { out.append("macOS \(short(id)) shows \(s.current.id) of \(s.all.sorted())") }
+        for d in displays { out.append("Sash  \(short(d.id)) at \(Int(d.full.x)),\(Int(d.full.y)) shows \(visible[d.id]?.space ?? 0)") }
+        for (id, a) in absent { out.append("away  \(short(id)) \(a.windows.sorted())") }
+        for w in windows.values.sorted(by: { $0.id < $1.id }) { out.append("  \(w.title) \(w.state) \(short(w.key.display))/\(w.key.space), really in \(SkyLight.spaces(of: w.id))") }
+        return out.joined(separator: "\n") + "\n"
+    }
+    /// Everything that appears over windows, on something like a desktop.
+    func overlayPicture(called: Bool) -> NSView {
+        final class Desk: NSView { override func draw(_: NSRect) { NSGradient(colors: [NSColor(hex: "#A79AE0")!, NSColor(hex: "#97A6E2")!, NSColor(hex: "#F0C9A8")!])!.draw(in: bounds, angle: -40) } }
+        let desk = Desk(frame: NSRect(x: 0, y: 0, width: 800, height: 420)), list = Self.sample.indices.map { ColumnIcon(id: WindowID($0 + 1), icon: icon(pid_t($0))!, title: ["Trail map", "Packing list", "Tickets.pdf", "sash, zsh"][$0]) }
+        let map = MiniMapView(); map.within(); map.show([[list[0]], [list[1], list[2]], [list[3]]], 2, animated: false)
+        map.frame = NSRect(x: 400 - map.fittingSize.width / 2, y: 24, width: map.fittingSize.width, height: map.fittingSize.height)
+        let tabs = TabBarView(frame: NSRect(x: 130, y: 150, width: 540, height: 28)); tabs.within(); tabs.show(Array(list.prefix(3)), 1)
+        let board = Station.picture(windows: called ? 6 : 4, icon: icon(0), called: called, choice: (.leftStack, 2)); board.setFrameOrigin(NSPoint(x: 400 - board.frame.width / 2, y: 414 - board.frame.height))
+        for v in [map, tabs, board] { desk.addSubview(v) }
+        return desk
+    }
+
+    func stationSpot(_ g: String, _ cell: Int) -> String { GridShape(rawValue: g).flatMap { station.spot($0, cell) }.map { "\($0.0) \($0.1)\n" } ?? "closed\n" }
+    func moveOnMap(_ id: WindowID, _ i: Int) { if let k = windows[id]?.key { move(id, to: k, at: i) } }
 
     private(set) var timingReport = ""
     /// Collects how long each app takes to obey a move, readable on the next call.
@@ -1227,4 +1619,9 @@ struct Session: Codable {
     func save() {
         Self.queue.async { if let d = try? JSONEncoder().encode(self) { try? d.write(to: Self.file, options: .atomic) } }
     }
+}
+
+private func displaysChanging(_ display: CGDirectDisplayID, _ flags: CGDisplayChangeSummaryFlags, _ engine: UnsafeMutableRawPointer?) {
+    guard flags.contains(.beginConfigurationFlag), let engine else { return }
+    Unmanaged<Engine>.fromOpaque(engine).takeUnretainedValue().displaysWillChange()
 }

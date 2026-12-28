@@ -36,6 +36,8 @@ final class AppProxy {
     private var mailbox: [WindowID: Write] = [:]
     private var mailedAt = 0.0
     private var lastResize = 1.0
+    private var focusStall = 0.02                            // seconds, unknown counts as slow
+    private var stallNow = 0.0, stallUntil = 0.0             // queue only
     private var draining = false
     private var drainBegan = 0.0
     private var headStart = 0.0
@@ -234,6 +236,30 @@ final class AppProxy {
         return lastResize < 0.012
     }
 
+    /// The last times this app got the keyboard it kept answering, so its windows can go on moving meanwhile.
+    var takesFocusQuickly: Bool {
+        os_unfair_lock_lock(&lock); defer { os_unfair_lock_unlock(&lock) }
+        return focusStall < 0.016
+    }
+
+    /// Watches how long the app keeps Sash waiting around a change of focus. One bad time is forgotten only after several good ones.
+    private func watchFocus() {
+        stallNow = 0; stallUntil = CACurrentMediaTime() + 0.3
+        for wait in [0.015, 0.06] {
+            queue.asyncAfter(deadline: .now() + wait) { [weak self] in self?.timed { _ = self?.ax.get(kAXFrontmostAttribute, Bool.self) } }
+        }
+        queue.asyncAfter(deadline: .now() + 0.32) { [weak self] in
+            guard let self, CACurrentMediaTime() > self.stallUntil else { return }
+            os_unfair_lock_lock(&self.lock); self.focusStall = max(self.stallNow, self.focusStall / 2); os_unfair_lock_unlock(&self.lock)
+        }
+    }
+
+    private func timed(_ work: () -> Void) {
+        let t = CACurrentMediaTime()
+        work()
+        if t < stallUntil { stallNow = max(stallNow, CACurrentMediaTime() - t) }
+    }
+
     private func hasNewer(_ id: WindowID) -> Bool {
         os_unfair_lock_lock(&lock); defer { os_unfair_lock_unlock(&lock) }
         return mailbox[id] != nil
@@ -265,7 +291,7 @@ final class AppProxy {
                     os_unfair_lock_lock(&lock); lastResize = CACurrentMediaTime() - asked; os_unfair_lock_unlock(&lock)
                     // A slow resize leaves this place out of date. Going back to it would look like a stumble.
                     if !hasNewer(id) { e.setOrigin(w.frame) }
-                } else { e.setOrigin(w.frame) }
+                } else { timed { e.setOrigin(w.frame) } }
             }
         }
     }
@@ -291,21 +317,34 @@ final class AppProxy {
     }
 
     /// Focuses a window unless `stillWanted` says a newer request has replaced this one.
-    func focus(_ id: WindowID, stillWanted: @escaping () -> Bool) {
+    func focus(_ id: WindowID, stillWanted: @escaping () -> Bool, done: @escaping () -> Void = {}) {
         queue.async { [weak self] in
+            defer { DispatchQueue.main.async(execute: done) }
             guard let self, stillWanted() else { return }
             let e = self.elements[id]
+            self.watchFocus()
             if !SkyLight.focus(pid: self.pid, window: id) {
                 e?.set(kAXMainAttribute, kCFBooleanTrue)
                 self.ax.set(kAXFrontmostAttribute, kCFBooleanTrue)
             }
-            if let e { AXUIElementPerformAction(e, kAXRaiseAction as CFString) }
+            if let e { self.timed { AXUIElementPerformAction(e, kAXRaiseAction as CFString) } }
         }
     }
 
     func raise(_ id: WindowID) {
         queue.async { [weak self] in
             if let e = self?.elements[id] { AXUIElementPerformAction(e, kAXRaiseAction as CFString) }
+        }
+    }
+
+    /// Out of the Dock, or out of hiding. macOS then reports it like any other change.
+    func bringBack(_ id: WindowID) {
+        if running.isHidden { running.unhide() }
+        queue.async { [weak self] in
+            guard let self, let e = self.elements[id] else { return }
+            e.set(kAXMinimizedAttribute, kCFBooleanFalse)
+            if !SkyLight.focus(pid: self.pid, window: id) { self.ax.set(kAXFrontmostAttribute, kCFBooleanTrue) }
+            AXUIElementPerformAction(e, kAXRaiseAction as CFString)
         }
     }
 

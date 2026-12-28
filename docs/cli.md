@@ -18,6 +18,7 @@ Sash must be open for `sashctl` to work.
 | --- | --- |
 | `focus west`, `east`, `north`, `south` | Focus the neighbour in that direction |
 | `focus first`, `focus last` | Focus the first or last column |
+| `focus display` | Go to the next display that has windows |
 | `jump N` | Focus column N, 1 to 99 |
 | `move west`, `east`, `north`, `south` | Swap with the neighbour in that direction |
 | `width cycle`, `width cycle-back` | Next or previous width |
@@ -33,6 +34,13 @@ Sash must be open for `sashctl` to work.
 | `display next` | Send the window to the next display |
 | `layout 2`, `3`, `2+1`, `1+2`, `4`, `5`, `6` | Lay out that many windows at once |
 | `layout strip` | Back to the strip |
+| `station` | Choose a layout for this window on screen |
+| `map` | Open or close the map |
+| `tuck` | Slide everything aside, or back |
+| `setup NAME`, `setup N` | Open a saved setup by name or number |
+| `setup save NAME` | Save the windows on screen. A setup with the same name is replaced |
+| `setup delete NAME` | Delete a setup |
+| `setup list` | List the setups |
 | `start`, `stop`, `toggle` | Turn window management on or off |
 | `board` | Open or close the menu-bar board |
 | `settings [pane]` | Open Settings, for example `settings shortcuts` |
@@ -43,7 +51,7 @@ Sash must be open for `sashctl` to work.
 
 Some words have a second form. `left`, `right`, `up`, `down`, `next` and `previous` work as directions. `swap` is the same as `move`, and `grid` is the same as `layout`.
 
-The panes are `general`, `layout`, `focus`, `gestures`, `shortcuts`, `apps`, `mac setup` and `about`.
+The panes are `general`, `layout`, `focus`, `gestures`, `shortcuts`, `setups`, `apps`, `checks` and `about`.
 
 ## Exit codes
 
@@ -72,6 +80,7 @@ Each strip has:
 | `visible` | Whether it is on screen now |
 | `scroll` | How far the strip has slid, in points |
 | `layout` | `strip`, or the layout showing, such as `2+1` |
+| `aside` | Whether the windows are slid out of the way |
 | `columns` | Columns from left to right, each with `ratio`, `tabbed` and `windows` |
 
 Each window has `id`, `app`, `title`, `focused`, `visible` and `frame`. The frame has `x`, `y`, `width` and `height`, measured from the top left of the main display.
@@ -92,6 +101,7 @@ The same window actions work as `sash://` links, so Shortcuts, launchers and scr
 open "sash://focus?direction=east"
 open "sash://width?ratio=0.5"
 open "sash://layout?name=2+1"
+open "sash://setup?name=Morning"
 open "sash://jump?column=3"
 open "sash://focus/first"
 open "sash://toggle"

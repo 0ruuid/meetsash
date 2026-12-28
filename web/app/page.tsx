@@ -24,7 +24,7 @@ const ANSWERS: Answer[] = [
   { q: "What if I quit?", paint: "blue", riders: ["man", null, null, "cat"], a: "Your windows go back to where Sash first found them. Your apps stay open." },
   { q: "Why does macOS warn me?", paint: "gold", riders: [null, "man", "kid", null], a: "Apple only notarises apps from paid developer accounts, and Sash does not have one. You allow it once, and later versions arrive by themselves." },
   { q: "Is my Mac still protected?", paint: "green", riders: ["kid", null, "hat", null], a: "Yes. System Integrity Protection stays on. Sash asks for one permission, Accessibility." },
-  { q: "Intel and second displays?", paint: "red", riders: [null, "cat", null, "man"], a: `Built for both, but not tested on real hardware yet. If you have one, [tell us how it goes](${ISSUES}).` },
+  { q: "Does it work with two displays?", paint: "red", riders: [null, "cat", null, "man"], a: `Yes. Each display has its own row, and you can drag windows across. Unplug one, and its row comes back when you plug it in again. So far we have tested this with a virtual display, so [tell us how yours goes](${ISSUES}).` },
 ];
 
 export default function Home() {
@@ -52,7 +52,7 @@ export default function Home() {
       <section data-nav="install" className="section overflow-x-clip pt-4! text-center">
         <div>
           <h2 className="title-section">Three steps and it <em>runs</em></h2>
-          <p className="lead mx-auto mt-4 max-w-[min(50ch,100%-40px)]">A 3.1 MB download for macOS 14 or later. It used 43 MB of memory on our M4 Mac, and no processor time while idle.</p>
+          <p className="lead mx-auto mt-4 max-w-[min(50ch,100%-40px)]">A 3.8 MB download for macOS 14 or later. On our M4 Mac it used 12 MB of memory until we opened its own windows, 46 MB after, and next to no processor time while idle.</p>
           <Install />
           <p className="mt-10 flex flex-wrap justify-center gap-3"><Download /><Link href="/guide" className="btn-quiet"><Glyph name="book" size={21} className="-ml-1" />Read the user guide</Link></p>
         </div>

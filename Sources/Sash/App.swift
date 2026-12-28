@@ -9,6 +9,8 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     lazy var engine = Engine(store: store)
     let hotKeys = HotKeys()
     let updater = Updater()
+    lazy var setups = Setups(engine, folder: store.url.deletingLastPathComponent())
+    private lazy var map = MapController(self)
     private let gestures = Gestures()
     private let server: ControlServer
     private var board: BoardController!
@@ -84,7 +86,32 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     @discardableResult
-    private func perform(_ c: Command) -> Bool { engine.run(c) }
+    private func perform(_ c: Command) -> Bool {
+        if c != .station { engine.dismissStation() }
+        if c != .map { map.close() }
+        switch c {
+        case .station: return engine.callStation()
+        case .map: return map.toggle()
+        case .setup(let n): return setups.open(number: n)
+        case .setupNamed(let n): return setups.open(named: n)
+        default: setups.cancel(); return engine.run(c)
+        }
+    }
+
+    func showMap() { _ = perform(.map) }
+
+    /// `setup save NAME`, `setup delete NAME` and `setup list`. Only the command line can do these, never a link.
+    private func setup(_ words: [String]) -> String? {
+        let name = words.dropFirst(2).joined(separator: " ")
+        switch words.count > 1 ? words[1].lowercased() : "list" {
+        case "save":
+            if name.isEmpty { return "error: give it a name, for example: sashctl setup save Morning\n" }
+            return setups.save(name) ? "" : "error: \(setups.trouble ?? (engine.capture().isEmpty ? "there are no windows on screen to save" : "that name does not work. Use up to \(Setup.longestName) characters, and not only a number"))\n"
+        case "delete": return setups.delete(name) ? "" : "error: \(setups.trouble ?? "there is no setup called \(name)")\n"
+        case "list": setups.reload(); return setups.list.enumerated().map { "\($0 + 1)  \($1.name)  (\(Set($1.spots.map(\.name)).sorted().joined(separator: ", ")))\n" }.joined()
+        default: return nil
+        }
+    }
 
     private func answer(_ words: [String]) -> String {
         switch words.first {
@@ -104,8 +131,10 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
             return ""
         case "feedback": giveFeedback(); return ""
         default:
+            if words.first == "setup", let reply = setup(words) { return reply }
             guard let c = Command(words: words) else { return "error: unknown command\n" }
             if perform(c) { return "" }
+            if words.first == "setup", trusted { return "error: there is no such setup. Run: sashctl setup list\n" }
             return engine.running ? "" : "error: Sash is off. Run: sashctl start\n"
         }
     }
@@ -117,8 +146,16 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         case "scroll": return gestures.simulateScroll(steps: Int(w[1])!, dx: Double(w[2])!, option: w[3] == "option")
         case "mouse":
             let p = NSPoint(x: Double(w[2])!, y: Flip.height - Double(w[3])!), down = w[1] == "down"
-            engine.pointerAt = { p }; engine.pointerHeld = { down }
-            if !down { engine.mouseUp() }
+            engine.pretendsPointer = true; engine.pointerAt = { p }; engine.pointerHeld = { down }
+            if !down { engine.mouseUp() } else { engine.dragMoved() }
+        case "spot": return engine.stationSpot(w[1], Int(w[2])!)
+        case "screens": return engine.screensNow()
+        case "press":
+            guard let k = NSApp.windows.first(where: { $0 is KeyPanel && $0.isVisible && $0.isKeyWindow }) else { return "no panel has the keyboard\n" }
+            for t in [NSEvent.EventType.keyDown, .keyUp] {
+                if let e = NSEvent.keyEvent(with: t, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: k.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: UInt16(w[1])!) { NSApp.postEvent(e, atStart: false) }
+            }
+        case "move": engine.moveOnMap(WindowID(w[1])!, Int(w[2])!)
         case "stats":
             let t = engine.tickStats
             return String(format: "%d %.3f %.3f\n", t.count, t.total / Double(max(t.count, 1)) * 1000, t.worst * 1000)
@@ -142,6 +179,8 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
     /// never takes focus.
     private func draw(_ w: [String]) -> String {
         guard w.count > 2 else { return "error\n" }
+        let popup: NSView? = w[1] == "map" ? { engine.pretend(); return MapController.picture(self, query: w.first { $0.hasPrefix("find:") }.map { String($0.dropFirst(5)) } ?? "") }()
+            : w[1] == "overlays" ? { engine.pretend(); return engine.overlayPicture(called: w.contains("called")) }() : nil
         let onBoard = w[1] == "board", onForm = w[1] == "feedback", was = trusted
         greeting = w.contains("greeting")
         if w.contains("untrusted") { trusted = false }
@@ -149,17 +188,17 @@ final class AppController: NSObject, NSApplicationDelegate, ObservableObject {
         if w.contains("update"), let v = Version("1.3.0") { updater.pretend(.ready(v)) }
         let form = FeedbackDraft()
         if onForm, w.contains("sample") { form.pretend(sent: w.contains("sent")) }
-        if !onBoard && !onForm {
+        if !onBoard && !onForm && popup == nil {
             guard let p = Pane.allCases.first(where: { $0.rawValue.lowercased().replacingOccurrences(of: " ", with: "-") == w[1] }) else { return "error\n" }
             pane = p; refreshChecks()
         }
-        let view: NSView = onBoard ? NSHostingView(rootView: BoardView(app: self, engine: engine, updater: updater, close: {}).environment(\.controlActiveState, .key))
+        let view: NSView = popup ?? (onBoard ? NSHostingView(rootView: BoardView(app: self, engine: engine, updater: updater, close: {}).environment(\.controlActiveState, .key))
             : onForm ? NSHostingView(rootView: FeedbackView(draft: form, close: {}).environment(\.controlActiveState, .key))
-            : NSHostingView(rootView: SettingsView(app: self, store: store, engine: engine, updater: updater).environment(\.controlActiveState, .key))
-        let size = onBoard ? view.fittingSize : onForm ? FeedbackView.size : NSSize(width: 800, height: w.contains("tall") ? 2300 : 600)
+            : NSHostingView(rootView: SettingsView(app: self, store: store, engine: engine, updater: updater).environment(\.controlActiveState, .key)))
+        let size = popup?.frame.size ?? (onBoard ? view.fittingSize : onForm ? FeedbackView.size : NSSize(width: 800, height: w.contains("tall") ? 2300 : 600))
         let win = NSWindow(contentRect: NSRect(origin: NSPoint(x: 60, y: 60), size: size), styleMask: .borderless, backing: .buffered, defer: false)
         win.isReleasedWhenClosed = false
-        win.appearance = NSAppearance(named: w.contains("dark") ? .darkAqua : .aqua)
+        win.appearance = NSAppearance(named: w.contains("dark") || w[1] == "map" ? .darkAqua : .aqua)
         // The real window's material does not draw off screen, so put a plain colour behind.
         let host = NSBox(frame: NSRect(origin: .zero, size: size))
         host.boxType = .custom; host.borderWidth = 0; host.fillColor = .windowBackgroundColor; host.contentViewMargins = .zero

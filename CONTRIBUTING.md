@@ -37,6 +37,11 @@ For anything large, open an issue first so we can agree on the shape before you 
 
 `scripts/live-test.sh` opens two small throwaway apps and checks where macOS really puts their windows. It ignores your own windows, but it does take over the screen for a while. Your terminal needs Accessibility permission, and the screen must be unlocked. It does not run in GitHub Actions, because the permission cannot be granted there.
 
+Two more sets of checks run the same way:
+
+- `CHECKS=Tests/Live/hands.py scripts/live-test.sh` drags windows and tries the layouts at the top, the map, setups and tuck away. It starts a closed app too.
+- `CHECKS=Tests/Live/displays.py scripts/live-test.sh` adds a virtual second display for a minute. Your screen may flicker when it comes and goes.
+
 `CHECKS=Tests/Live/pace.py scripts/live-test.sh` measures how smoothly windows move beside an app that is pretending to be busy. Run it before and after a change to compare.
 
 ### Trying your build

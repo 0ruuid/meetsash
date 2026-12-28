@@ -44,7 +44,11 @@ macOS 14 or later. One app for Apple silicon and Intel. MIT licensed.
 - **Your widths stay yours.** Step through ¼, ⅓, ½, ⅔, ¾ and full, or drag an edge to any size.
 - **Stacks and tabs.** Put windows above each other in a column, or turn the column into tabs.
 - **Instant layouts.** Lay out two to six windows at once, then go back to the strip with your order and widths intact.
-- **Slide by hand.** Hold ⌥ and scroll with two fingers. Drag a title bar to reorder.
+- **Drag to place.** Drop a window beside another, on it to share as tabs, or under it to stack. Take it to the top of the screen to pick a layout.
+- **A map of everything.** See every window on every display and desktop, and find one by typing.
+- **Setups.** Save a row under a name and open it with one key, closed apps included.
+- **More than one display.** Each has its own row. Unplug one and plug it back in, and its row returns as it was.
+- **Slide by hand.** Hold ⌥ and scroll with two fingers.
 - **Floating windows.** Dialogs and fixed-size windows float by themselves. You can float any other window too.
 - **Every shortcut can change.** Pick one of four styles, or record your own.
 - **A plain settings file.** Edits apply when you save, and the Settings window keeps your comments.
@@ -90,6 +94,11 @@ Versions before 1.2.0 cannot do this. Download the new one by hand, then remove 
 | ⌃⌥ Space | Float a window, or return it |
 | ⌃⌘ 2 to 6 | Lay out that many windows at once |
 | ⌃⌘ \ | Back to the strip |
+| ⌃⌥ Return | Choose a layout for this window |
+| ⌃⌥ M | Open the map |
+| ⌃⌥ D | Slide everything aside, and back |
+| ⌃⌥ G, ⌃⌥ N | Go to the next display, send the window there |
+| ⌃⌥⇧ 1 to 9 | Open a saved setup |
 
 ⌃ is Control, ⌥ is Option, ⇧ is Shift and ⌘ is Command.
 
@@ -99,13 +108,14 @@ Versions before 1.2.0 cannot do this. Download the new one by hand, then remove 
 
 | | |
 | --- | --- |
-| Download | 3.1 MB |
-| App | 4.6 MB |
-| Memory | about 43 MB |
+| Download | 3.8 MB |
+| App | 6.2 MB |
+| Memory | about 12 MB, and 46 MB once you have opened Settings and the map |
 | CPU when idle | 0% |
-| CPU while sliding nonstop | about 3 to 6% |
+| CPU while sliding nonstop | about 5% |
+| Time until you can type in the next window | about 12 ms in apps that answer quickly |
 
-Measured on one M4 Mac with a 60 Hz display. Your numbers will vary.
+Measured on one M4 Mac with a 60 Hz display. Your numbers will vary. [All the numbers, and how to measure them yourself](docs/benchmarks.md).
 
 Sash is native Swift with no dependencies.
 
@@ -114,7 +124,7 @@ Sash is native Swift with no dependencies.
 - Sash goes online for two things. Once a day it asks GitHub for the newest version, which you can turn off. When you press Send in the feedback window, it sends what that window shows: your message, and the pictures, email address and setup line if you include them. There is no account and no tracking.
 - It needs one permission, Accessibility, to see and move windows. System Integrity Protection stays on.
 - Shortcuts use system hot keys, so your typing never passes through Sash.
-- Window positions and column order are saved on your Mac, so Sash can put things back. Window titles are not saved.
+- Window positions and column order are saved on your Mac, so Sash can put things back. Window titles are saved only in the setups you make, to tell two windows of one app apart.
 
 ## Automate it
 
@@ -147,7 +157,7 @@ After each rebuild, remove Sash from the Accessibility list and add it again. Si
 Sash is new. These parts are written but nobody has tried them on real hardware:
 
 - Intel Macs
-- A second display
+- A real second monitor. Plugging in, unplugging and rearranging pass on a virtual one
 - Three- and four-finger trackpad swipes, which are off by default
 
 If you have any of these, [a short report](https://github.com/Proxyy587/meetsash/issues/new/choose) helps a lot, even if everything works.

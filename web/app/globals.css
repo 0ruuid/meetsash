@@ -131,7 +131,7 @@ summary::-webkit-details-marker { display: none; }
 .prose p { margin-top: 14px; }
 .prose h3 + p { margin-top: 4px; }
 .prose ol { margin-top: 14px; padding-left: 24px; list-style: decimal; display: grid; gap: 8px; }
-.prose section > div > ul { margin-top: 10px; padding-left: 20px; list-style: disc; display: grid; gap: 8px; }
+.prose section > ul, .prose section > div > ul { margin-top: 10px; padding-left: 20px; list-style: disc; display: grid; gap: 8px; }
 .prose li::marker { color: var(--color-quiet); }
 .prose p code { padding: 2px 6px; border-radius: 6px; background: var(--color-tint); color: var(--color-ink); font: 0.86em var(--font-mono); }
 .prose .note { margin-top: 22px; padding: 16px 20px; border-radius: var(--radius-control); background: var(--color-tint); color: var(--color-ink); font-size: 16px; }

@@ -9,6 +9,9 @@ final class Heavy: NSObject, NSWindowDelegate {
     private func work(_ ms: Double) { if ms > 0 { Thread.sleep(forTimeInterval: ms / 1000) } }
     func windowDidMove(_: Notification) { work(move) }
     func windowDidResize(_: Notification) { work(size) }
+    /// When each window got the keyboard, in milliseconds on the system clock.
+    var keys: [String] = []
+    func windowDidBecomeKey(_ n: Notification) { keys.append(String(format: "%.1f %@", CACurrentMediaTime() * 1000, (n.object as! NSWindow).title)) }
     @objc func active(_: Notification) { work(activate) }
 }
 let heavy = Heavy()
@@ -40,6 +43,7 @@ DistributedNotificationCenter.default().addObserver(forName: .init("sash.fixture
     case "size": if let w = win(p[1]) { w.setFrame(NSRect(x: w.frame.minX, y: w.frame.minY, width: Double(p[2])!, height: w.frame.height), display: true) }
     case "panel": let a = NSPanel(contentRect: NSRect(x: 500, y: 500, width: 240, height: 120), styleMask: [.titled, .utilityWindow, .closable], backing: .buffered, defer: false); a.title = "panel"; a.isReleasedWhenClosed = false; windows.append(a); a.orderFront(nil)
     case "heavy": heavy.move = Double(p[1])!; heavy.size = Double(p[2])!; heavy.activate = Double(p[3])!
+    case "keys": try? heavy.keys.joined(separator: "\n").write(toFile: p[1], atomically: true, encoding: .utf8)
     case "quit": NSApp.terminate(nil)
     default: break
     }

@@ -27,6 +27,8 @@ export const ACTIONS: Action[] = [
   on("Focus", "focus-down", "Focus down in a stack", "down", { vim: "j" }),
   on("Focus", "focus-first", "Focus first column", "["),
   on("Focus", "focus-last", "Focus last column", "]"),
+  on("Focus", "focus-display", "Go to the next display", "g"),
+  on("Focus", "map", "Open the map", "m"),
   ...Array.from({ length: 9 }, (_, i) => on("Focus", `jump-${i + 1}`, `Focus column ${i + 1}`, `${i + 1}`)),
   on("Arrange", "move-left", "Move column left", "left", { shift: true, vim: "h" }),
   on("Arrange", "move-right", "Move column right", "right", { shift: true, vim: "l" }),
@@ -40,6 +42,7 @@ export const ACTIONS: Action[] = [
   on("Arrange", "float", "Float or return a window", "space"),
   on("Arrange", "raise-floating", "Bring floating windows forward", "'"),
   on("Arrange", "next-display", "Send to the next display", "n"),
+  on("Arrange", "tuck", "Slide everything aside, and back", "d"),
   on("Width", "cycle-width", "Next width", "r"),
   on("Width", "cycle-width-back", "Previous width", "r", { shift: true }),
   on("Width", "full-width", "Full width, and back", "f"),
@@ -51,20 +54,22 @@ export const ACTIONS: Action[] = [
   layout("layout-4", "Four", "4"),
   layout("layout-5", "Five", "5"),
   layout("layout-6", "Six", "6"),
+  on("Layouts", "station", "Choose a layout for this window", "return"),
   layout("layout-strip", "Back to the strip", "\\"),
+  ...Array.from({ length: 9 }, (_, i) => on("Setups", `setup-${i + 1}`, `Open setup ${i + 1}`, `${i + 1}`, { shift: true })),
 ];
-export const SECTIONS = ["Focus", "Arrange", "Width", "Layouts"];
+export const SECTIONS = ["Focus", "Arrange", "Width", "Layouts", "Setups"];
 
-const CAPS: Record<string, string> = { ctrl: "⌃", alt: "⌥", shift: "⇧", cmd: "⌘", left: "←", right: "→", up: "↑", down: "↓", space: "Space", tab: "⇥" };
+const CAPS: Record<string, string> = { ctrl: "⌃", alt: "⌥", shift: "⇧", cmd: "⌘", left: "←", right: "→", up: "↑", down: "↓", space: "Space", tab: "⇥", return: "↩" };
 const WORDS: Record<string, string> = {
   ctrl: "Control", alt: "Option", shift: "Shift", cmd: "Command", left: "Left Arrow", right: "Right Arrow", up: "Up Arrow", down: "Down Arrow",
-  space: "Space", tab: "Tab", "[": "Left Bracket", "]": "Right Bracket", "\\": "Backslash", "'": "Apostrophe",
+  space: "Space", tab: "Tab", return: "Return", "[": "Left Bracket", "]": "Right Bracket", "\\": "Backslash", "'": "Apostrophe",
 };
 export const cap = (key: string) => CAPS[key] ?? key.toUpperCase();
 export const word = (key: string) => WORDS[key] ?? key.toUpperCase();
 export const spoken = (keys: string[]) => keys.map(word).join(" ");
 export const keysOf = (c: Chord): string[] => [...c.mods, c.key];
 
-const CODES: Record<string, string> = { left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown", space: "Space", "[": "BracketLeft", "]": "BracketRight", "\\": "Backslash", "'": "Quote" };
+const CODES: Record<string, string> = { left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown", space: "Space", return: "Enter", "[": "BracketLeft", "]": "BracketRight", "\\": "Backslash", "'": "Quote" };
 /** The physical key, as KeyboardEvent.code names it on a US keyboard. */
 export const code = (key: string) => CODES[key] ?? (/^\d$/.test(key) ? `Digit${key}` : `Key${key.toUpperCase()}`);

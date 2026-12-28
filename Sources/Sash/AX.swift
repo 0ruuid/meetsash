@@ -23,14 +23,27 @@ enum SkyLight {
 
     struct Space { var id: UInt64; var isUser: Bool }
 
-    /// The Space showing on each display, keyed by display UUID. "Main" covers every display when Spaces span them.
-    static func currentSpaces() -> [String: Space] {
+    /// The Space showing on each display and all the Spaces it has, keyed by display UUID.
+    /// "Main" covers every display when Spaces span them.
+    static func spaces() -> [String: (current: Space, all: Set<UInt64>)] {
         guard let list = copyDisplaySpaces?(connection)?.takeRetainedValue() as? [[String: Any]] else { return [:] }
-        var out: [String: Space] = [:]
+        var out: [String: (current: Space, all: Set<UInt64>)] = [:]
         for d in list {
             guard let uuid = d["Display Identifier"] as? String, let s = d["Current Space"] as? [String: Any],
                   let id = (s["id64"] as? NSNumber)?.uint64Value else { continue }
-            out[uuid] = Space(id: id, isUser: (s["type"] as? NSNumber)?.intValue ?? 0 == 0)
+            let all = (d["Spaces"] as? [[String: Any]] ?? []).compactMap { ($0["id64"] as? NSNumber)?.uint64Value }
+            out[uuid] = (Space(id: id, isUser: (s["type"] as? NSNumber)?.intValue ?? 0 == 0), Set(all + [id]))
+        }
+        return out
+    }
+
+    /// The number Mission Control gives each Space on its display.
+    static func spaceOrder() -> [UInt64: Int] {
+        guard let list = copyDisplaySpaces?(connection)?.takeRetainedValue() as? [[String: Any]] else { return [:] }
+        var out: [UInt64: Int] = [:]
+        for d in list {
+            var n = 0
+            for s in d["Spaces"] as? [[String: Any]] ?? [] where (s["type"] as? NSNumber)?.intValue ?? 0 == 0 { n += 1; if let id = (s["id64"] as? NSNumber)?.uint64Value { out[id] = n } }
         }
         return out
     }

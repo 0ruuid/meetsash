@@ -23,6 +23,30 @@ class OverlayPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+/// A panel that takes the keyboard without making Sash the active app, so the window you were using stays yours.
+class KeyPanel: OverlayPanel {
+    init() {
+        super.init(clickable: true, level: .popUpMenu)
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        acceptsMouseMovedEvents = true
+        setAccessibilityElement(true)
+    }
+    override var canBecomeKey: Bool { true }
+
+    private var monitors: [Any] = []
+
+    /// Takes the keyboard. `keys` returns true for key presses it used, and any click outside calls `leave`.
+    func listen(keys: @escaping (NSEvent) -> Bool, leave: @escaping () -> Void) {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["SASH_SETTINGS_BEHIND"] != nil { orderFrontRegardless(); return }
+        #endif
+        makeKeyAndOrderFront(nil)
+        if let m = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] e in e.window === self && keys(e) ? nil : e }) { monitors.append(m) }
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown], handler: { _ in leave() }) { monitors.append(m) }
+    }
+    func dismiss() { monitors.forEach(NSEvent.removeMonitor); monitors = []; orderOut(nil) }
+}
+
 /// Ring around the focused window, drawn in the gap so it never covers content.
 final class FocusBorder {
     private let panel = OverlayPanel()
@@ -88,20 +112,68 @@ final class DimShade {
 
 struct ColumnIcon { var id: WindowID; var icon: NSImage; var title: String }
 
+/// The one surface for everything that appears over your windows: frosted, quiet, and light or dark like the rest of the Mac.
+final class Glass: NSVisualEffectView {
+    private let edge = CALayer(), radius: Double
+
+    init(radius r: Double) {
+        radius = r
+        super.init(frame: .zero)
+        material = .popover; blendingMode = .behindWindow; state = .active; wantsLayer = true
+        let d = 2 * r + 1, mask = NSImage(size: NSSize(width: d, height: d), flipped: false) { NSColor.black.setFill(); NSBezierPath(roundedRect: $0, xRadius: r, yRadius: r).fill(); return true }
+        mask.capInsets = NSEdgeInsets(top: r, left: r, bottom: r, right: r); mask.resizingMode = .stretch
+        maskImage = mask
+        edge.borderWidth = 1; edge.cornerRadius = r; edge.zPosition = 1; edge.actions = ["bounds": NSNull(), "position": NSNull(), "borderColor": NSNull()]
+    }
+    required init?(coder: NSCoder) { nil }
+
+    override func layout() {
+        super.layout()
+        if edge.superlayer == nil { layer?.addSublayer(edge) }
+        edge.frame = bounds
+    }
+    override func updateLayer() { super.updateLayer(); effectiveAppearance.performAsCurrentDrawingAppearance { edge.borderColor = NSColor.labelColor.withAlphaComponent(0.1).cgColor } }
+}
+
+/// The plate behind what you are using, and the small mark on it. Both slide to the next one.
+final class Lit: NSView {
+    private let plate = CALayer(), mark = CALayer()
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true; layer = CALayer()
+        plate.cornerCurve = .continuous; mark.backgroundColor = Brand.vermilion.cgColor; mark.cornerRadius = 1.5
+        layer?.addSublayer(plate); layer?.addSublayer(mark)
+        plate.opacity = 0; mark.opacity = 0
+    }
+    required init?(coder: NSCoder) { nil }
+    override func viewDidChangeEffectiveAppearance() { tint() }
+    private func tint() { effectiveAppearance.performAsCurrentDrawingAppearance { plate.backgroundColor = NSColor.labelColor.withAlphaComponent(0.1).cgColor } }
+
+    func move(plate p: CGRect?, mark m: CGRect?, radius: Double, animated: Bool) {
+        tint()
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(0.2); CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1))
+        CATransaction.setDisableActions(!animated || plate.opacity == 0 || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        plate.cornerRadius = radius
+        if let p { plate.frame = p }
+        if let m { mark.frame = m }
+        plate.opacity = p == nil ? 0 : 1; mark.opacity = m == nil ? 0 : 1
+        CATransaction.commit()
+    }
+}
+
 /// Little picture of the row that appears while you move along it.
 final class MiniMap {
     private let panel = OverlayPanel(level: .statusBar)
     private let view = MiniMapView()
     private var hideTimer: Timer?
 
-    init() { panel.contentView = view }
+    init() { panel.contentView = view; panel.hasShadow = true }
 
     func show(columns: [[ColumnIcon]], focused: WindowID?, on display: Rect, hold: Bool) {
         guard columns.count > 1 else { return hideNow() }
         // A swipe asks many times a second, and drawing takes time away from moving windows.
-        if view.focused != focused || view.columns.map({ $0.map(\.id) }) != columns.map({ $0.map(\.id) }) {
-            view.columns = columns; view.focused = focused; view.needsDisplay = true
-        }
+        view.show(columns, focused, animated: panel.isVisible)
         let s = view.fittingSize
         let f = Flip.ns(Rect((display.midX - s.width / 2).rounded(), display.maxY - s.height - 14, s.width, s.height))
         if panel.frame != f { panel.setFrame(f, display: false) }
@@ -121,49 +193,47 @@ final class MiniMap {
     func hideNow() { hideTimer?.invalidate(); panel.orderOut(nil) }
 }
 
-/// The row as cabins on a cable, with the one you are using lit.
-private final class MiniMapView: NSView {
-    var columns: [[ColumnIcon]] = []
-    var focused: WindowID?
-    private let icon = 20.0, side = 14.0, gap = 7.0, foot = 11.0, body = 32.0, rope = 13.0
-    private static let sky = NSGradient(colors: [NSColor(hex: "#191745")!, NSColor(hex: "#3A2C70")!, NSColor(hex: "#7A4A8A")!], atLocations: [0, 0.5, 1], colorSpace: .sRGB)!
+/// The apps in the row, in order. Windows that share a place sit close together.
+final class MiniMapView: NSView {
+    private let glass = Glass(radius: 15), lit = Lit(), icons = Icons()
+    private var columns: [[ColumnIcon]] = [], focused: WindowID?
+    private static let icon = 22.0, near = 4.0, pad = 7.0, side = 6.0, height = 48.0, most = 4
 
-    private func width(_ c: [ColumnIcon]) -> Double { Double(min(c.count, 4)) * (icon + 2) - 2 + 14 }
-    override var fittingSize: NSSize {
-        NSSize(width: columns.reduce(side * 2 - gap) { $0 + width($1) + gap }, height: foot + body + 11 + rope)
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        for v in [glass, lit, icons] { v.frame = bounds; v.autoresizingMask = [.width, .height]; addSubview(v) }
     }
+    required init?(coder: NSCoder) { nil }
 
-    override func draw(_ dirty: NSRect) {
-        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 17, yRadius: 17)
-        NSGraphicsContext.saveGraphicsState()
-        shape.addClip(); Self.sky.draw(in: bounds, angle: -90)
-        let y = bounds.height - rope
-        func stroke(_ p: NSBezierPath, _ c: NSColor, _ w: Double) { p.lineWidth = w; p.lineCapStyle = .round; c.setStroke(); p.stroke() }
-        let cable = NSBezierPath(); cable.move(to: NSPoint(x: 0, y: y)); cable.line(to: NSPoint(x: bounds.width, y: y))
-        stroke(cable, Brand.line, 3); stroke(cable, NSColor(hex: "#8A92C0")!, 1)
-        var x = side
-        for c in columns {
-            let w = width(c), r = NSRect(x: x, y: foot, width: w, height: body), on = c.contains { $0.id == focused }
-            let arm = NSBezierPath()
-            arm.move(to: NSPoint(x: r.midX, y: y)); arm.line(to: NSPoint(x: r.midX, y: r.maxY))
-            stroke(arm, Brand.line, 4); stroke(arm, NSColor(hex: "#B9C2E4")!, 1.4)
-            for dx in [-3.2, 3.2] {
-                let wheel = NSBezierPath(ovalIn: NSRect(x: r.midX + dx - 2.8, y: y - 0.8, width: 5.6, height: 5.6))
-                NSColor(hex: "#9AA0C8")!.setFill(); wheel.fill(); stroke(wheel, Brand.line, 1.2)
+    private static func width(_ c: [ColumnIcon]) -> Double { Double(min(c.count, most)) * (icon + near) - near + 2 * pad }
+    override var fittingSize: NSSize { NSSize(width: columns.reduce(2 * Self.side) { $0 + Self.width($1) }, height: Self.height) }
+
+    func show(_ c: [[ColumnIcon]], _ f: WindowID?, animated: Bool) {
+        let same = columns.map { $0.map(\.id) } == c.map { $0.map(\.id) }
+        guard !same || focused != f else { return }
+        columns = c; focused = f
+        var x = Self.side, places: [(NSImage, NSRect)] = [], plate: CGRect?, mark: CGRect?
+        for col in c {
+            for (i, a) in col.prefix(Self.most).enumerated() {
+                let r = NSRect(x: x + Self.pad + Double(i) * (Self.icon + Self.near), y: 14.5, width: Self.icon, height: Self.icon)
+                places.append((a.icon, r))
+                if a.id == f { mark = CGRect(x: r.midX - 5, y: 9, width: 10, height: 3) }
             }
-            (on ? Brand.vermilion : NSColor(hex: "#5A4C8C")!).setFill()
-            let cabin = NSBezierPath(roundedRect: r, xRadius: 9, yRadius: 9)
-            cabin.fill(); stroke(cabin, on ? .white : Brand.line, 1.6)
-            for (i, a) in c.prefix(4).enumerated() {
-                let faded = on && c.count > 1 && a.id != focused
-                a.icon.draw(in: NSRect(x: x + 7 + Double(i) * (icon + 2), y: r.midY - icon / 2, width: icon, height: icon),
-                            from: .zero, operation: .sourceOver, fraction: faded ? 0.55 : 1)
-            }
-            x += w + gap
+            if col.contains(where: { $0.id == f }) { plate = CGRect(x: x, y: 5, width: Self.width(col), height: Self.height - 10) }
+            x += Self.width(col)
         }
-        NSGraphicsContext.restoreGraphicsState()
-        NSColor(white: 1, alpha: 0.2).setStroke(); shape.lineWidth = 1; shape.stroke()
+        if !same { icons.places = places; icons.needsDisplay = true }
+        lit.move(plate: plate, mark: mark, radius: 10, animated: animated && same)
     }
+
+    private final class Icons: NSView {
+        var places: [(NSImage, NSRect)] = []
+        override func draw(_ dirty: NSRect) { for (i, r) in places { i.draw(in: r) } }
+    }
+
+    #if DEBUG
+    func within() { glass.blendingMode = .withinWindow }
+    #endif
 }
 
 /// Clickable tabs above a tabbed column.
@@ -175,43 +245,62 @@ final class TabBar {
     func show(_ tabs: [ColumnIcon], active: WindowID, frame: Rect) {
         let f = Flip.ns(frame)
         if panel.frame.size != f.size { panel.setFrame(f, display: false) } else if panel.frame.origin != f.origin { panel.setFrameOrigin(f.origin) }
-        if view.active != active || view.tabs.map(\.id) != tabs.map(\.id) || view.tabs.map(\.title) != tabs.map(\.title) {
-            view.tabs = tabs; view.active = active; view.needsDisplay = true
-        }
+        view.show(tabs, active)
         if !panel.isVisible { panel.order(.above, relativeTo: Int(active)) }
     }
     func hide() { panel.orderOut(nil) }
 }
 
-private final class TabBarView: NSView {
-    var tabs: [ColumnIcon] = []
-    var active: WindowID = 0
+final class TabBarView: NSView {
+    private let glass = Glass(radius: 9), lit = Lit(), titles = Titles()
+    private var active: WindowID = 0
     var pick: ((WindowID) -> Void)?
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    private func frame(_ i: Int) -> NSRect {
-        let w = (bounds.width - 4 * Double(tabs.count - 1)) / Double(max(tabs.count, 1))
-        return NSRect(x: Double(i) * (w + 4), y: 4, width: w, height: bounds.height - 4)
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        for v in [glass, lit, titles] { v.frame = bounds; v.autoresizingMask = [.width, .height]; addSubview(v) }
+        titles.pick = { [weak self] in self?.pick?($0) }
     }
-    override func setFrameSize(_ s: NSSize) { super.setFrameSize(s); needsDisplay = true }
+    required init?(coder: NSCoder) { nil }
 
-    override func draw(_ dirty: NSRect) {
-        let p = NSMutableParagraphStyle(); p.lineBreakMode = .byTruncatingTail
-        for (i, t) in tabs.enumerated() {
-            let r = frame(i), on = t.id == active
-            (on ? Brand.vermilionDeep : NSColor(hex: "#2A2461")!).setFill()
-            NSBezierPath(roundedRect: r, xRadius: 8, yRadius: 8).fill()
-            t.icon.draw(in: NSRect(x: r.minX + 7, y: r.midY - 8, width: 16, height: 16))
-            (t.title as NSString).draw(in: NSRect(x: r.minX + 28, y: r.midY - 8, width: max(0, r.width - 36), height: 16), withAttributes: [
-                .font: NSFont.systemFont(ofSize: 11.5, weight: on ? .semibold : .regular),
-                .foregroundColor: NSColor(white: 1, alpha: on ? 1 : 0.75), .paragraphStyle: p,
-            ])
+    func show(_ tabs: [ColumnIcon], _ a: WindowID) {
+        guard active != a || titles.tabs.map(\.id) != tabs.map(\.id) || titles.tabs.map(\.title) != tabs.map(\.title) else { return }
+        let slide = titles.tabs.map(\.id) == tabs.map(\.id)
+        titles.tabs = tabs; titles.active = a; active = a; titles.needsDisplay = true
+        place(animated: slide)
+    }
+    private func place(animated: Bool) { lit.move(plate: titles.tabs.firstIndex { $0.id == active }.map { titles.frame($0).insetBy(dx: 2, dy: 2) }, mark: nil, radius: 7, animated: animated) }
+    override func setFrameSize(_ s: NSSize) { super.setFrameSize(s); place(animated: false) }
+
+    private final class Titles: NSView {
+        var tabs: [ColumnIcon] = [], active: WindowID = 0, pick: ((WindowID) -> Void)?
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func setFrameSize(_ s: NSSize) { super.setFrameSize(s); needsDisplay = true }
+
+        func frame(_ i: Int) -> NSRect {
+            let w = bounds.width / Double(max(tabs.count, 1))
+            return NSRect(x: Double(i) * w, y: 0, width: w, height: bounds.height)
+        }
+        override func draw(_ dirty: NSRect) {
+            let p = NSMutableParagraphStyle(); p.lineBreakMode = .byTruncatingTail
+            for (i, t) in tabs.enumerated() {
+                let r = frame(i), on = t.id == active, title = NSAttributedString(string: t.title, attributes: [
+                    .font: NSFont.systemFont(ofSize: 12, weight: on ? .medium : .regular), .foregroundColor: on ? NSColor.labelColor : .secondaryLabelColor, .paragraphStyle: p])
+                // Icon and title sit together in the middle, as tabs in Safari do.
+                let room = max(0, r.width - 42), w = min(ceil(title.size().width) + 1, room), x = r.midX - (w + 21) / 2
+                t.icon.draw(in: NSRect(x: x, y: r.midY - 7.5, width: 15, height: 15), from: .zero, operation: .sourceOver, fraction: on ? 1 : 0.75)
+                title.draw(in: NSRect(x: x + 21, y: r.midY - 7.5, width: w, height: 15))
+            }
+        }
+        override func mouseDown(with e: NSEvent) {
+            let p = convert(e.locationInWindow, from: nil)
+            if let i = tabs.indices.first(where: { frame($0).contains(p) }) { pick?(tabs[i].id) }
         }
     }
-    override func mouseDown(with e: NSEvent) {
-        let p = convert(e.locationInWindow, from: nil)
-        if let i = tabs.indices.first(where: { frame($0).contains(p) }) { pick?(tabs[i].id) }
-    }
+
+    #if DEBUG
+    func within() { glass.blendingMode = .withinWindow }
+    #endif
 }
 
 extension NSColor {

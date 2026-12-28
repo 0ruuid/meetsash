@@ -2,6 +2,24 @@
 
 What changed in each version of Sash. Version numbers follow [Semantic Versioning](https://semver.org).
 
+## 1.2.1
+
+Put things where you want them. If you have 1.2.0, this version arrives by itself.
+
+- Drag a window to the top of the screen and drop it on a layout. The others fill in around it. ⌃⌥ Return does the same from the keyboard
+- Drop a window on the middle of another to share its place as tabs, or lower down to stack it. A light shows where it will land
+- The map (⌃⌥ M) shows every window on every display and desktop. Type to find one, or drag it to another row
+- Setups save a row under a name and open it again with ⌃⌥⇧ 1 to 9. Apps that are closed start by themselves
+- ⌃⌥ D slides everything aside so you can see the desktop, and back
+- ⌃⌥ G goes to the next display. Windows can be dragged across, and floating windows can be sent over too
+- Unplug a display and plug it back in, and its row comes back in the same order with the same widths
+- `sashctl` has new commands: `focus display`, `map`, `station`, `tuck` and `setup`
+- Type sooner. In apps that answer quickly, the next window takes your typing right after the shortcut, not after the slide. [The numbers](docs/benchmarks.md)
+- The mini-map, tabs and layouts now sit on plain frosted glass
+- Windows no longer jump to another display while you rearrange displays
+- Shortcuts you chose yourself win over new ones that use the same keys
+- Second displays are tested with a virtual one, not yet with a real monitor
+
 ## 1.2.0
 
 Sash now updates itself, and you can send feedback from the app. To get this version, drag the new Sash to Applications, then remove Sash from the Accessibility list and add it again. This is the last time.

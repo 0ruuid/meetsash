@@ -7,7 +7,12 @@ public enum Command: Equatable, Hashable, Sendable {
     case cycleWidth(backwards: Bool), width(Double), fullWidth, matchWidths
     case stack, unstack, tabs, equalize, center
     case float, raiseFloating
-    case nextDisplay
+    case nextDisplay, focusDisplay
+    case tuck
+    /// Things that open on screen: the board of layouts, and the map of every window.
+    case station, map
+    /// Saved setups, by their number or their name.
+    case setup(Int), setupNamed(String)
     case grid(GridShape), strip
     case start, stop, toggle
 
@@ -28,6 +33,7 @@ public enum Command: Equatable, Hashable, Sendable {
         switch verb {
         case "focus":
             if arg == "first" { self = .focusFirst } else if arg == "last" { self = .focusLast }
+            else if arg == "display" { self = .focusDisplay }
             else if let d = direction(arg) { self = .focus(d) } else { return nil }
         case "move", "swap":
             guard let d = direction(arg) else { return nil }
@@ -53,6 +59,14 @@ public enum Command: Equatable, Hashable, Sendable {
         case "float": self = .float
         case "raise-floating": self = .raiseFloating
         case "display": self = .nextDisplay
+        case "tuck", "desktop": self = .tuck
+        case "station": self = .station
+        case "map": self = .map
+        case "setup":
+            // Links open setups but never save or delete them, so "open" is the only word understood here.
+            let rest = Array(words.dropFirst().drop { $0.lowercased() == "open" })
+            guard !rest.isEmpty else { return nil }
+            if rest.count == 1, let n = Int(rest[0]), (1...99).contains(n) { self = .setup(n) } else { self = .setupNamed(rest.joined(separator: " ")) }
         case "layout", "grid":
             // "2+1" arrives as "2 1" from a URL query, where + means space.
             let name = w.dropFirst().joined(separator: "+")
@@ -79,6 +93,7 @@ public enum Command: Equatable, Hashable, Sendable {
     sashctl: control Sash from a terminal
 
       focus west|east|north|south|first|last
+      focus display                     go to the next display
       move west|east|north|south        swap with a neighbour
       jump N                            focus column N
       width cycle|cycle-back|full|match|0.05-1.0
@@ -86,6 +101,11 @@ public enum Command: Equatable, Hashable, Sendable {
       float | raise-floating
       display next                      send the window to the next display
       layout 2|3|2+1|1+2|4|5|6|strip
+      tuck                              slide everything aside to see the desktop, and back
+      station                           choose a layout for this window
+      map                               open the map of every window
+      setup NAME|N                      open a saved setup
+      setup save NAME | delete NAME | list
       start | stop | toggle
       board                             open or close the menu-bar board
       settings [pane]                   open Settings, for example: settings shortcuts
@@ -214,6 +234,8 @@ public struct ShortcutAction: Identifiable, Sendable {
             .init("focus-down", "Focus down in a stack", "Focus", .focus(.south), "down", vim: "j"),
             .init("focus-first", "Focus first column", "Focus", .focusFirst, "["),
             .init("focus-last", "Focus last column", "Focus", .focusLast, "]"),
+            .init("focus-display", "Go to the next display", "Focus", .focusDisplay, "g"),
+            .init("map", "Open the map", "Focus", .map, "m"),
         ]
         a += (1...9).map { .init("jump-\($0)", "Focus column \($0)", "Focus", .jump($0), "\($0)") }
         a += [
@@ -229,6 +251,7 @@ public struct ShortcutAction: Identifiable, Sendable {
             .init("float", "Float or return a window", "Arrange", .float, "space"),
             .init("raise-floating", "Bring floating windows forward", "Arrange", .raiseFloating, "'"),
             .init("next-display", "Send to the next display", "Arrange", .nextDisplay, "n"),
+            .init("tuck", "Slide everything aside, and back", "Arrange", .tuck, "d"),
             .init("cycle-width", "Next width", "Width", .cycleWidth(backwards: false), "r"),
             .init("cycle-width-back", "Previous width", "Width", .cycleWidth(backwards: true), "r", shift: true),
             .init("full-width", "Full width, and back", "Width", .fullWidth, "f"),
@@ -240,8 +263,10 @@ public struct ShortcutAction: Identifiable, Sendable {
             .init(grid: "layout-4", "Four", .grid(.four), "4"),
             .init(grid: "layout-5", "Five", .grid(.five), "5"),
             .init(grid: "layout-6", "Six", .grid(.six), "6"),
+            .init("station", "Choose a layout for this window", "Layouts", .station, "return"),
             .init(grid: "layout-strip", "Back to the strip", .strip, "\\"),
         ]
+        a += (1...9).map { .init("setup-\($0)", "Open setup \($0)", "Setups", .setup($0), "\($0)", shift: true) }
         return a
     }()
 
